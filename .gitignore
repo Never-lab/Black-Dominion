@@ -1,0 +1,19 @@
+# Build artifacts
+target/
+
+# Local saves and caches
+saves/
+_cache/
+
+# Logs and OS files
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Environment files
+.env
+.env.*
+
+# Local learning notes (non committare)
+docs/apprendimenti/

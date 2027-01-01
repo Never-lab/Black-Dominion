@@ -1,0 +1,4 @@
+[toolchain]
+# Stessa versione di GeoNexus. Aggiornare solo insieme alla CI (.github/workflows/ci.yml).
+channel = "1.99.1"
+components = ["rustfmt", "clippy"]
