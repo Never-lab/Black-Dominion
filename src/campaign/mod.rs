@@ -1,4 +1,4 @@
-//! Campaign: the M2 loop that ties world, economy, factions, encounters and dialogue.
+//! Campaign: the game loop that ties world, economy, factions, encounters and dialogue.
 //!
 //! Pure rules, no Bevy. Every action is a method; player-facing messages go to `log`.
 
@@ -7,7 +7,7 @@ use std::{fmt, path::Path};
 use serde::Deserialize;
 
 use crate::dialogue::{Attitude, Dialogue, Node};
-use crate::economy::{self, BusinessDef, BusinessKind};
+use crate::economy::{self, BusinessDef, BusinessKind, Funds, HeatRules, Rng};
 use crate::encounters::{self, Action, Boss, Forces};
 use crate::factions::{self, Gang, Reaction};
 use crate::world::{
@@ -32,8 +32,6 @@ pub struct StartingPlayer {
 pub struct Rules {
     pub recruit_cost: u32,
     pub raid_heat: u32,
-    pub heat_decay: u32,
-    pub heat_penalty_from: u32,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -47,7 +45,9 @@ struct DistrictSetup {
 #[derive(Debug, Clone, Deserialize)]
 struct Scenario {
     player: StartingPlayer,
+    seed: u64,
     rules: Rules,
+    heat: HeatRules,
     businesses: Vec<BusinessDef>,
     gangs: Vec<Gang>,
     boss: Boss,
@@ -125,9 +125,14 @@ pub struct Campaign {
     pub boss_defeated: bool,
     pub businesses: Vec<BusinessDef>,
     pub rules: Rules,
+    pub heat_rules: HeatRules,
+    rng: Rng,
     dialogue: Dialogue,
     pub week: u32,
+    /// Clean money.
     pub cash: u32,
+    /// Money from the businesses, usable only after laundering.
+    pub dirty: u32,
     pub respect: u32,
     pub heat: u32,
     /// Free men, not garrisoned anywhere.
@@ -190,9 +195,12 @@ impl Campaign {
             boss_defeated: false,
             businesses: s.businesses,
             rules: s.rules,
+            heat_rules: s.heat,
+            rng: Rng::new(s.seed),
             dialogue: Dialogue::parse(dialogue)?,
             week: 1,
             cash: s.player.cash,
+            dirty: 0,
             respect: s.player.respect,
             heat: 0,
             men: s.player.men,
@@ -466,28 +474,71 @@ impl Campaign {
         Ok(())
     }
 
-    /// Collects rent, pays upkeep and updates heat.
+    /// Runs the weekly economy: rent, raids, laundering, upkeep, heat and police actions.
     pub fn end_week(&mut self) -> Result<(), Refusal> {
         self.ready()?;
-        let open: Vec<(&BusinessDef, u32)> = self
+        let open_sites: Vec<(usize, BusinessDef)> = self
             .sites
             .iter()
-            .filter_map(|s| Some((self.business(s.business?)?, s.state.value)))
+            .enumerate()
+            .filter_map(|(i, s)| Some((i, self.business(s.business?)?.clone())))
             .collect();
-        let report = economy::settle_week(
-            &open,
-            self.heat,
-            self.rules.heat_decay,
-            self.rules.heat_penalty_from,
-        );
-        self.cash = (self.cash + report.rent).saturating_sub(report.upkeep);
-        self.heat = report.heat_after;
+        let open: Vec<(&BusinessDef, u32)> = open_sites
+            .iter()
+            .map(|(i, def)| (def, self.sites[*i].state.value))
+            .collect();
+        let funds = Funds {
+            clean: self.cash,
+            dirty: self.dirty,
+        };
+        let report = economy::settle_week(&open, funds, self.heat, &self.heat_rules, &mut self.rng);
+        self.cash = report.funds.clean;
+        self.dirty = report.funds.dirty;
+        self.heat = report.heat;
         self.log.push(format!(
-            "Settimana {}: incassi {}, costi {}, heat {}.",
-            self.week, report.rent, report.upkeep, report.heat_after
+            "Settimana {}: incassi sporchi {}, lavati {} (commissione {}), costi {}, heat {}.",
+            self.week, report.rent, report.washed, report.commission, report.upkeep, report.heat
         ));
+        if report.raids > 0 {
+            self.log
+                .push(format!("Retate della polizia: {}.", report.raids));
+        }
+        if let Some(k) = report.seized {
+            let (site, def) = &open_sites[k];
+            self.sites[*site].business = None;
+            self.log.push(format!(
+                "La polizia chiude {} a {}.",
+                def.name, self.sites[*site].district.name
+            ));
+        }
+        if report.district_at_risk {
+            self.lose_random_district();
+        }
         self.week += 1;
         Ok(())
+    }
+
+    /// The local boss is arrested: one player district goes back to nobody.
+    fn lose_random_district(&mut self) {
+        let mine: Vec<usize> = (0..self.sites.len())
+            .filter(|&i| self.sites[i].state.controller == Controller::Player)
+            .collect();
+        if mine.is_empty() {
+            return;
+        }
+        let site = mine[self.rng.below(mine.len())];
+        if let Ok(state) = transfer_control(
+            &self.sites[site].state,
+            Controller::Nobody,
+            ControlChange::Abandonment,
+        ) {
+            self.sites[site].state = state;
+            self.sites[site].business = None;
+            self.log.push(format!(
+                "Il tuo referente è stato arrestato: perdi {}.",
+                self.sites[site].district.name
+            ));
+        }
     }
 }
 
@@ -510,6 +561,13 @@ mod tests {
         Campaign::from_ron(CITY, SCENARIO, DIALOGUE).unwrap()
     }
 
+    /// Police raids are random: money tests switch them off.
+    fn no_raids(c: &mut Campaign) {
+        for b in &mut c.businesses {
+            b.raid_chance = 0;
+        }
+    }
+
     fn talk_through(c: &mut Campaign) {
         while c.current_node().is_some() {
             c.choose(0).unwrap();
@@ -517,11 +575,11 @@ mod tests {
     }
 
     #[test]
-    fn city_has_six_districts_two_gangs_and_three_businesses() {
+    fn city_has_six_districts_two_gangs_and_four_businesses() {
         let c = new();
         assert_eq!(c.sites.len(), 6);
         assert_eq!(c.gangs.len(), 2);
-        assert_eq!(c.businesses.len(), 3);
+        assert_eq!(c.businesses.len(), 4);
         assert_eq!(c.status(), Status::Playing);
     }
 
@@ -601,13 +659,43 @@ mod tests {
     #[test]
     fn week_pays_rent_by_district_value() {
         let mut c = new();
+        no_raids(&mut c);
         c.open_business(SOTTOPONTE, BusinessKind::Racket).unwrap();
         let cash = c.cash;
         c.end_week().unwrap();
-        // Rent 50 * value 90 = 45, upkeep 5.
-        assert_eq!(c.cash, cash + 40);
+        // Rent 50 * value 90 = 45 dirty; upkeep 5 from clean money.
+        assert_eq!(c.dirty, 45);
+        assert_eq!(c.cash, cash - 5);
         assert_eq!(c.heat, 5 + 3);
         assert_eq!(c.week, 2);
+    }
+
+    #[test]
+    fn laundering_turns_the_rent_into_clean_money() {
+        let mut c = new();
+        no_raids(&mut c);
+        c.open_business(SOTTOPONTE, BusinessKind::Racket).unwrap();
+        c.sites[MOLO].state.controller = Controller::Player;
+        c.sites[MOLO].business = Some(BusinessKind::Laundry);
+        c.dirty = 55;
+        let cash = c.cash;
+        c.end_week().unwrap();
+        // 55 in stock + 45 rent = 100 washed, 25 commission; upkeep 5 + 8.
+        assert_eq!(c.dirty, 0);
+        assert_eq!(c.cash, cash + 75 - 13);
+    }
+
+    #[test]
+    fn hot_police_can_seize_a_business_and_arrest_the_local_boss() {
+        let mut c = new();
+        c.open_business(SOTTOPONTE, BusinessKind::Racket).unwrap();
+        c.heat_rules.seizure_chance = 100;
+        c.heat_rules.district_loss_chance = 100;
+        c.heat = 90;
+        c.end_week().unwrap();
+        assert_eq!(c.sites[SOTTOPONTE].business, None);
+        assert_eq!(c.sites[SOTTOPONTE].state.controller, Controller::Nobody);
+        assert_eq!(c.status(), Status::Lost);
     }
 
     #[test]

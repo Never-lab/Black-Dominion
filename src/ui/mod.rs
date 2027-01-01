@@ -237,7 +237,8 @@ fn status_window(ctx: &egui::Context, game: &Game, command: &mut Option<Command>
         .resizable(false)
         .show(ctx, |ui| {
             ui.label(format!("Settimana {}", c.week));
-            ui.label(format!("Denaro: {}", c.cash));
+            ui.label(format!("Denaro pulito: {}", c.cash));
+            ui.label(format!("Denaro sporco: {}", c.dirty));
             ui.label(format!("Uomini liberi: {}", c.men));
             ui.label(format!("Rispetto: {}", c.respect));
             ui.label(format!("Heat: {}/100", c.heat));
