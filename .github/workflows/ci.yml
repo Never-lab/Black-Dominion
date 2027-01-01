@@ -101,6 +101,15 @@ jobs:
           if (-not (Test-Path $exe)) { throw "Missing $exe" }
           Write-Host "black-dominion.exe: $((Get-Item $exe).Length) bytes"
 
+      # Scarica da GitHub l'eseguibile per le verifiche manuali (nessuna build locale).
+      - name: Upload executable
+        uses: actions/upload-artifact@v7
+        with:
+          name: black-dominion-windows-x64
+          path: target/release/black-dominion.exe
+          if-no-files-found: error
+          retention-days: 14
+
   agent-assets:
     runs-on: ubuntu-latest
     timeout-minutes: 5
