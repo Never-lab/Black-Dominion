@@ -16,3 +16,5 @@ Ogni asset grafico finale ha una riga qui. Un asset senza riga non entra nel rep
 | File | Categoria | Origine (strumento, data) | Licenza / termini | Note |
 |---|---|---|---|---|
 | _nessun asset ancora_ | | | | |
+
+M2: nessun file grafico nel repo. Colori dei quartieri, colore delle gang e ritratto del boss sono **PLACEHOLDER** disegnati dal codice (`src/ui/mod.rs`, `src/render/map.rs`). Il font è quello incluso in egui (licenze OFL-1.1 e Ubuntu-font-1.0, ammesse in `deny.toml`).

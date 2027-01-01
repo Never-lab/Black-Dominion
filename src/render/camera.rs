@@ -4,6 +4,7 @@
 
 use bevy::input::mouse::{MouseMotion, MouseWheel};
 use bevy::prelude::*;
+use bevy_egui::input::EguiWantsInput;
 
 use super::map::MapHalfExtent;
 
@@ -38,6 +39,7 @@ pub(crate) fn camera_controls(
     mut motion: MessageReader<MouseMotion>,
     mut wheel: MessageReader<MouseWheel>,
     half: Res<MapHalfExtent>,
+    egui: Option<Res<EguiWantsInput>>,
     mut camera: Query<(&mut Transform, &mut Projection), With<Camera2d>>,
 ) {
     let Ok((mut tf, mut proj)) = camera.single_mut() else {
@@ -47,14 +49,18 @@ pub(crate) fn camera_controls(
         return;
     };
 
+    // Scrolling or dragging over a HUD window must not move the map.
+    let over_ui = egui.is_some_and(|e| e.wants_any_pointer_input());
     for ev in wheel.read() {
-        ortho.scale = zoom_scale(ortho.scale, ev.y);
+        if !over_ui {
+            ortho.scale = zoom_scale(ortho.scale, ev.y);
+        }
     }
 
     let drag: Vec2 = motion.read().map(|e| e.delta).sum();
     let scale = ortho.scale;
     let mut delta = Vec2::ZERO;
-    if mouse.pressed(MouseButton::Right) || mouse.pressed(MouseButton::Middle) {
+    if !over_ui && (mouse.pressed(MouseButton::Right) || mouse.pressed(MouseButton::Middle)) {
         // Il mondo segue il mouse: la camera va nel verso opposto, con y di mondo verso l'alto.
         delta += Vec2::new(-drag.x, drag.y) * scale;
     }
