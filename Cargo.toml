@@ -8,6 +8,8 @@ rust-version = "1.99.1"
 [dependencies]
 # Stesso pin di GeoNexus (native/Cargo.toml). Non aggiornare senza ricontrollare ADR 0001.
 bevy = "0.20.1"
+ron = "0.12.3"
+serde = { version = "1.0.230", features = ["derive"] }
 
 [profile.dev]
 opt-level = 1

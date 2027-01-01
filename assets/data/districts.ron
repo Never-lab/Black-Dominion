@@ -1,0 +1,29 @@
+// PLACEHOLDER · dati di prova per M1. Nomi fittizi, nessun luogo reale.
+// Griglia 5 colonne x 4 righe, quartieri rettangolari da 12x10 tile (mappa 60x40 tile).
+// Distribuzione: 4 porto, 8 centro, 8 periferia.
+// Formato: docs/02-piano-sviluppo.md §3 M1; test in src/world/district.rs e tests/world.rs.
+[
+    (id: "banchina_nera", name: "Banchina Nera", kind: porto, polygon: [(0, 0), (12, 0), (12, 10), (0, 10)], entry: (6, 5)),
+    (id: "scalo_salmastro", name: "Scalo Salmastro", kind: porto, polygon: [(12, 0), (24, 0), (24, 10), (12, 10)], entry: (18, 5)),
+    (id: "molo_cieco", name: "Molo Cieco", kind: porto, polygon: [(24, 0), (36, 0), (36, 10), (24, 10)], entry: (30, 5)),
+    (id: "darsena_storta", name: "Darsena Storta", kind: porto, polygon: [(36, 0), (48, 0), (48, 10), (36, 10)], entry: (42, 5)),
+    (id: "piazza_ombrosa", name: "Piazza Ombrosa", kind: centro, polygon: [(48, 0), (60, 0), (60, 10), (48, 10)], entry: (54, 5)),
+
+    (id: "case_rosse", name: "Case Rosse", kind: periferia, polygon: [(0, 10), (12, 10), (12, 20), (0, 20)], entry: (6, 15)),
+    (id: "vicolo_dei_cento", name: "Vicolo dei Cento", kind: centro, polygon: [(12, 10), (24, 10), (24, 20), (12, 20)], entry: (18, 15)),
+    (id: "via_dei_cavalli", name: "Via dei Cavalli", kind: centro, polygon: [(24, 10), (36, 10), (36, 20), (24, 20)], entry: (30, 15)),
+    (id: "borgo_ferrigno", name: "Borgo Ferrigno", kind: centro, polygon: [(36, 10), (48, 10), (48, 20), (36, 20)], entry: (42, 15)),
+    (id: "quartiere_nebbia", name: "Quartiere Nebbia", kind: periferia, polygon: [(48, 10), (60, 10), (60, 20), (48, 20)], entry: (54, 15)),
+
+    (id: "colle_spinoso", name: "Colle Spinoso", kind: periferia, polygon: [(0, 20), (12, 20), (12, 30), (0, 30)], entry: (6, 25)),
+    (id: "corso_inchiostro", name: "Corso Inchiostro", kind: centro, polygon: [(12, 20), (24, 20), (24, 30), (12, 30)], entry: (18, 25)),
+    (id: "largo_mezzanotte", name: "Largo Mezzanotte", kind: centro, polygon: [(24, 20), (36, 20), (36, 30), (24, 30)], entry: (30, 25)),
+    (id: "vico_orologi", name: "Vico degli Orologi", kind: centro, polygon: [(36, 20), (48, 20), (48, 30), (36, 30)], entry: (42, 25)),
+    (id: "zona_cantieri", name: "Zona Cantieri", kind: periferia, polygon: [(48, 20), (60, 20), (60, 30), (48, 30)], entry: (54, 25)),
+
+    (id: "frazione_grigia", name: "Frazione Grigia", kind: periferia, polygon: [(0, 30), (12, 30), (12, 40), (0, 40)], entry: (6, 35)),
+    (id: "fondo_valle", name: "Fondo Valle", kind: periferia, polygon: [(12, 30), (24, 30), (24, 40), (12, 40)], entry: (18, 35)),
+    (id: "piazza_stucchi", name: "Piazza Stucchi", kind: centro, polygon: [(24, 30), (36, 30), (36, 40), (24, 40)], entry: (30, 35)),
+    (id: "campo_ruggine", name: "Campo Ruggine", kind: periferia, polygon: [(36, 30), (48, 30), (48, 40), (36, 40)], entry: (42, 35)),
+    (id: "poggio_ventoso", name: "Poggio Ventoso", kind: periferia, polygon: [(48, 30), (60, 30), (60, 40), (48, 40)], entry: (54, 35)),
+]

@@ -1,0 +1,5 @@
+// Fixture di test: il secondo quartiere non ha il campo `polygon`, il parser deve dirlo.
+[
+    (id: "a", name: "Alfa", kind: centro, polygon: [(0, 0), (10, 0), (10, 10), (0, 10)], entry: (5, 5)),
+    (id: "b", name: "Beta", kind: periferia, entry: (15, 5)),
+]
