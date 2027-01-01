@@ -1,0 +1,6 @@
+// Fixture di test: tre quartieri, A e B condividono il lato x=10, C è isolato.
+[
+    (id: "a", name: "Alfa", kind: centro, polygon: [(0, 0), (10, 0), (10, 10), (0, 10)], entry: (5, 5)),
+    (id: "b", name: "Beta", kind: periferia, polygon: [(10, 0), (20, 0), (20, 10), (10, 10)], entry: (15, 5)),
+    (id: "c", name: "Gamma", kind: porto, polygon: [(40, 40), (50, 40), (50, 50), (40, 50)], entry: (45, 45)),
+]

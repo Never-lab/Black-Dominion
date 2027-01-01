@@ -1,7 +1,10 @@
 //! Black Dominion: logica di gioco separata dal rendering.
 //!
 //! Le zone di stato (world, economy, factions, encounters, dialogue, save)
-//! non importano Bevy rendering. Per M0 esiste solo la costante di finestra.
+//! non importano Bevy rendering. `world` è la zona di M1: quartieri e stato.
+
+pub mod render;
+pub mod world;
 
 /// Titolo della finestra principale.
 pub const WINDOW_TITLE: &str = "Black Dominion";

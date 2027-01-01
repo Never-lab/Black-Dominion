@@ -5,7 +5,7 @@ Stato delle milestone. Aggiorna questa tabella quando cambia lo stato (AGENTS.md
 | Milestone | Contenuto | Taglia | Stato |
 |---|---|---|---|
 | M0 · Fondazioni | repo, CI, finestra, spike ArtCraft | S | codice e gate locali ok (fmt, clippy, test, release, deny); CI GitHub non ancora eseguita (nessun push); spike ArtCraft e verifica manuale della finestra aperti. Branch `m0/fondazioni`, non committato |
-| M1 · Mappa e quartieri | tile map, 20 quartieri, test world | M | — |
+| M1 · Mappa e quartieri | tile map, 20 quartieri, test world | M | codice e gate locali ok (fmt, clippy, test, deny, build --locked); issue #7–#12 implementate nel branch, non ancora chiuse su GitHub; verifica manuale #13 aperta per Nicholas (`docs/playtest/M1-verifica-manuale.md`). Non dichiarata fatta |
 | M2 · Vertical slice | 1 città, 2 gang, 1 boss, 3 business | L | — |
 | M3 · Economia e heat | business, heat, riciclaggio | M | — |
 | M4 · Fazioni AI | personalità, espansione, guerre | L | — |
