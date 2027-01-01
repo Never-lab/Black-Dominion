@@ -34,16 +34,19 @@ on:
 permissions:
   contents: read
 
-# Un nuovo push cancella la run precedente ancora in corso.
+# Un nuovo push cancella la run precedente ancora in corso (come GeoNexus).
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  gate:
+  # Un solo job, come native.yml di GeoNexus: una sola cache di compilazione
+  # per fmt, clippy, test e build release. Niente job separati che ricompilano Bevy.
+  native:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
+      # sccache riusa i prodotti di compilazione tra run tramite la cache GitHub.
       SCCACHE_GHA_ENABLED: "true"
       RUSTC_WRAPPER: "sccache"
     steps:
@@ -57,6 +60,19 @@ jobs:
 
       - uses: mozilla-actions/sccache-action@v0.0.11
 
+      # Link più veloce quando il runner ha LLVM; altrimenti resta MSVC link.exe.
+      - name: Use lld-link when available
+        shell: pwsh
+        run: |
+          $bin = "C:\Program Files\LLVM\bin"
+          if (Test-Path "$bin\lld-link.exe") { $bin | Out-File -Append -Encoding ascii $env:GITHUB_PATH }
+          if (Get-Command lld-link -ErrorAction SilentlyContinue) {
+            "RUSTFLAGS=-C linker=lld-link" | Out-File -Append -Encoding ascii $env:GITHUB_ENV
+            lld-link --version
+          } else {
+            Write-Host "::warning::lld-link not found; falling back to MSVC link.exe"
+          }
+
       - uses: Swatinem/rust-cache@v2
 
       - name: Format
@@ -68,34 +84,7 @@ jobs:
       - name: Test
         run: cargo test
 
-  deny:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: EmbarkStudios/cargo-deny-action@v2
-        with:
-          manifest-path: Cargo.toml
-
-  build:
-    needs: [gate, deny]
-    runs-on: windows-latest
-    timeout-minutes: 30
-    env:
-      SCCACHE_GHA_ENABLED: "true"
-      RUSTC_WRAPPER: "sccache"
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.99.1
-
-      - uses: mozilla-actions/sccache-action@v0.0.11
-
-      - uses: Swatinem/rust-cache@v2
-
-      - name: Build release executable
+      - name: Release build
         run: cargo build --release --locked
 
       - name: Check executable
@@ -113,6 +102,15 @@ jobs:
           path: target/release/black-dominion.exe
           if-no-files-found: error
           retention-days: 14
+
+  deny:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          manifest-path: Cargo.toml
 
   agent-assets:
     runs-on: ubuntu-latest
