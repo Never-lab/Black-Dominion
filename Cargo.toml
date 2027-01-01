@@ -1,0 +1,16 @@
+[package]
+name = "black-dominion"
+version = "0.1.0"
+edition = "2021"
+publish = false
+rust-version = "1.99.1"
+
+[dependencies]
+# Stesso pin di GeoNexus (native/Cargo.toml). Non aggiornare senza ricontrollare ADR 0001.
+bevy = "0.20.1"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3

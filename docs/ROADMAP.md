@@ -1,0 +1,18 @@
+# Roadmap · Black Dominion
+
+Stato delle milestone. Aggiorna questa tabella quando cambia lo stato (AGENTS.md, regola 9). Solo Nicholas dichiara "fatto".
+
+| Milestone | Contenuto | Taglia | Stato |
+|---|---|---|---|
+| M0 · Fondazioni | repo, CI, finestra, spike ArtCraft | S | codice e gate locali ok (fmt, clippy, test, release, deny); CI GitHub non ancora eseguita (nessun push); spike ArtCraft e verifica manuale della finestra aperti. Branch `m0/fondazioni`, non committato |
+| M1 · Mappa e quartieri | tile map, 20 quartieri, test world | M | — |
+| M2 · Vertical slice | 1 città, 2 gang, 1 boss, 3 business | L | — |
+| M3 · Economia e heat | business, heat, riciclaggio | M | — |
+| M4 · Fazioni AI | personalità, espansione, guerre | L | — |
+| M5 · Scontri JRPG | 2 boss, dialogue box, sprite animati | L | — |
+| M6 · Salvataggi e profondità | save versionato, 3 città, 6 boss | M | — |
+| M7 · Audio, UI, tutorial | audio, UI definitiva, tutorial | M | — |
+| M8 · Build e distribuzione | build Windows, itch.io | M | — |
+| M9 · Release candidate | bilanciamento, note di rilascio | S | — |
+
+Dettagli e criteri "Done when": `docs/02-piano-sviluppo.md` §3.
