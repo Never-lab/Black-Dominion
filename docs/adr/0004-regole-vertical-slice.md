@@ -13,7 +13,7 @@ Il game design descrive un'economia e delle fazioni più ricche di quanto serva 
 - **Un solo denaro**. Sporco, pulito e riciclaggio sono di M3.
 - **Heat**: sale con i business, scende nelle settimane senza business, da 80 dimezza la rendita. Raid di polizia e perdita di quartieri sono di M3.
 - **Reazione immediata** delle gang quando si apre un business in un quartiere che confina con il loro territorio. L'espansione settimanale autonoma è di M4.
-- **Soglia di guerra** 1,5 volte la difesa (game design §6). La gang aggressiva attacca se può, altrimenti fa irruzione; la prudente attacca solo se il rapporto è già negativo, altrimenti si rafforza.
+- **Soglia di guerra** 1,5 volte la difesa (game design §6). La gang aggressiva attacca se può, altrimenti fa irruzione (il giocatore perde il "risk" del business); la prudente attacca solo se il rapporto è già negativo, altrimenti si rafforza.
 - **Dialogo**: lo stato iniziale (ostile, neutrale, rispettoso) dipende dal rapporto con la gang del boss, con soglie -10 e +10.
 - **Scontro**: una sola azione dopo il dialogo. La schermata a turni è di M5.
 

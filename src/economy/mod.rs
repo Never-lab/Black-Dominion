@@ -1,4 +1,4 @@
-//! Economy zone: business definitions and weekly rent, upkeep and heat.
+//! Economy zone: business definitions, raid risk and weekly rent, upkeep and heat.
 //!
 //! Pure rules, no Bevy. Numbers live in `assets/data/m2/scenario.ron`.
 
@@ -26,6 +26,8 @@ pub struct BusinessDef {
     pub upkeep: u32,
     /// Heat added each week.
     pub heat: u32,
+    /// Money lost when a rival gang raids this business.
+    pub risk: u32,
     /// Men who move into the district to run it (they also defend it).
     pub men: u32,
     pub min_respect: u32,
@@ -83,6 +85,7 @@ mod tests {
             rent: 50,
             upkeep: 5,
             heat: 3,
+            risk: 40,
             men: 2,
             min_respect: 0,
         }

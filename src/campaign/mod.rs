@@ -31,7 +31,6 @@ pub struct StartingPlayer {
 #[derive(Debug, Clone, Copy, Deserialize)]
 pub struct Rules {
     pub recruit_cost: u32,
-    pub raid_cash: u32,
     pub raid_heat: u32,
     pub heat_decay: u32,
     pub heat_penalty_from: u32,
@@ -284,12 +283,12 @@ impl Campaign {
             "Aperto: {} a {}.",
             def.name, self.sites[site].district.name
         ));
-        self.rivals_react(site);
+        self.rivals_react(site, def.risk);
         Ok(())
     }
 
     /// Every gang holding a district next to `site` reacts once.
-    fn rivals_react(&mut self, site: usize) {
+    fn rivals_react(&mut self, site: usize, risk: u32) {
         for g in 0..self.gangs.len() {
             if self.sites[site].state.controller != Controller::Player {
                 return;
@@ -315,7 +314,7 @@ impl Campaign {
                         .push(format!("{gang} attacca e si prende {place}."));
                 }
                 Reaction::Raid => {
-                    self.cash = self.cash.saturating_sub(self.rules.raid_cash);
+                    self.cash = self.cash.saturating_sub(risk);
                     self.heat = (self.heat + self.rules.raid_heat).min(economy::MAX_HEAT);
                     self.gangs[g].change_relation(-10);
                     self.log.push(format!("{gang} fa irruzione a {place}."));

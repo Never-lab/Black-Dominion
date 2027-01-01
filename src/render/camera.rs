@@ -32,6 +32,8 @@ pub(crate) fn setup_camera(mut commands: Commands) {
     commands.spawn(Camera2d);
 }
 
+// A Bevy system takes one parameter per resource it reads.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn camera_controls(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,

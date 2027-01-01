@@ -3,15 +3,14 @@
     player: (cash: 300, respect: 5, men: 7),
     rules: (
         recruit_cost: 60,
-        raid_cash: 40,
         raid_heat: 5,
         heat_decay: 6,
         heat_penalty_from: 80,
     ),
     businesses: [
-        (kind: racket, name: "Racket (pizzo)", setup_cost: 60, rent: 50, upkeep: 5, heat: 3, men: 2, min_respect: 0),
-        (kind: casino, name: "Bisca clandestina", setup_cost: 140, rent: 95, upkeep: 15, heat: 8, men: 2, min_respect: 0),
-        (kind: drugs, name: "Spaccio", setup_cost: 200, rent: 140, upkeep: 20, heat: 15, men: 3, min_respect: 9),
+        (kind: racket, name: "Racket (pizzo)", setup_cost: 60, rent: 50, upkeep: 5, heat: 3, risk: 40, men: 2, min_respect: 0),
+        (kind: casino, name: "Bisca clandestina", setup_cost: 140, rent: 95, upkeep: 15, heat: 8, risk: 60, men: 2, min_respect: 0),
+        (kind: drugs, name: "Spaccio", setup_cost: 200, rent: 140, upkeep: 20, heat: 15, risk: 90, men: 3, min_respect: 9),
     ],
     gangs: [
         (id: "faro", name: "Confraternita del Faro", personality: cautious, strength: 6),

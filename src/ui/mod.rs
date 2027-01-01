@@ -19,6 +19,22 @@ use crate::world::{contains_tile, Controller};
 
 const START_ZOOM: f32 = 0.8;
 const LOG_LINES: usize = 6;
+const TYPE_CHARS_PER_S: f32 = 45.0;
+
+/// How long the current dialogue line has been on screen.
+#[derive(Resource, Default)]
+struct Typewriter {
+    node: String,
+    elapsed: f32,
+}
+
+/// The part of `text` already typed after `elapsed` seconds.
+fn typed(text: &str, elapsed: f32) -> &str {
+    let shown = (elapsed * TYPE_CHARS_PER_S) as usize;
+    text.char_indices()
+        .nth(shown)
+        .map_or(text, |(end, _)| &text[..end])
+}
 
 /// The running campaign plus what the HUD needs to remember.
 #[derive(Resource)]
@@ -48,6 +64,7 @@ pub struct GameUiPlugin;
 impl Plugin for GameUiPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(EguiPlugin::default())
+            .init_resource::<Typewriter>()
             .insert_resource(MapSource(Path::new(DATA_DIR).join("city.ron")))
             .add_systems(Startup, start_game)
             .add_systems(PostStartup, zoom_in)
@@ -160,15 +177,27 @@ fn pick_district(
     }
 }
 
-fn draw_hud(mut contexts: EguiContexts, game: Option<ResMut<Game>>) -> Result {
+fn draw_hud(
+    mut contexts: EguiContexts,
+    game: Option<ResMut<Game>>,
+    time: Res<Time>,
+    mut typewriter: ResMut<Typewriter>,
+) -> Result {
     let Some(mut game) = game else { return Ok(()) };
     let ctx = contexts.ctx_mut()?;
     let mut command = None;
     status_window(ctx, &game, &mut command);
     district_window(ctx, &game, &mut command);
     log_window(ctx, &game);
+    let node = game.campaign.current_node().map_or("", |n| n.id.as_str());
+    if typewriter.node != node {
+        typewriter.node = node.to_string();
+        typewriter.elapsed = 0.0;
+    } else {
+        typewriter.elapsed += time.delta_secs();
+    }
     if game.campaign.encounter.is_some() {
-        dialogue_window(ctx, &game.campaign, &mut command);
+        dialogue_window(ctx, &game.campaign, &mut typewriter.elapsed, &mut command);
     }
     if let Some(command) = command {
         apply(&mut game, command);
@@ -317,7 +346,12 @@ fn log_window(ctx: &egui::Context, game: &Game) {
         });
 }
 
-fn dialogue_window(ctx: &egui::Context, c: &Campaign, command: &mut Option<Command>) {
+fn dialogue_window(
+    ctx: &egui::Context,
+    c: &Campaign,
+    elapsed: &mut f32,
+    command: &mut Option<Command>,
+) {
     egui::Window::new("Scontro")
         .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -24.0])
         .resizable(false)
@@ -336,10 +370,19 @@ fn dialogue_window(ctx: &egui::Context, c: &Campaign, command: &mut Option<Comma
                 });
             });
             if let Some(node) = c.current_node() {
-                ui.label(&node.text);
-                for (i, choice) in node.choices.iter().enumerate() {
-                    if ui.button(&choice.text).clicked() {
-                        *command = Some(Command::Choose(i));
+                let shown = typed(&node.text, *elapsed);
+                let line = ui.add(egui::Label::new(shown).sense(egui::Sense::click()));
+                if shown.len() < node.text.len() {
+                    // A click on the line shows it all; answers appear once it is complete.
+                    if line.clicked() {
+                        *elapsed = f32::MAX;
+                    }
+                    ui.small("clic sul testo per mostrarlo tutto");
+                } else {
+                    for (i, choice) in node.choices.iter().enumerate() {
+                        if ui.button(&choice.text).clicked() {
+                            *command = Some(Command::Choose(i));
+                        }
                     }
                 }
             } else {
@@ -365,4 +408,17 @@ fn dialogue_window(ctx: &egui::Context, c: &Campaign, command: &mut Option<Comma
                 *command = Some(Command::Act(Action::Retreat));
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn typewriter_reveals_whole_characters_and_ends_with_the_full_text() {
+        let text = "Città è qui";
+        assert_eq!(typed(text, 0.0), "");
+        assert_eq!(typed(text, 5.5 / TYPE_CHARS_PER_S), "Città");
+        assert_eq!(typed(text, f32::MAX), text);
+    }
 }
