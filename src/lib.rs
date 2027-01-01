@@ -1,9 +1,15 @@
 //! Black Dominion: logica di gioco separata dal rendering.
 //!
 //! Le zone di stato (world, economy, factions, encounters, dialogue, save)
-//! non importano Bevy rendering. `world` è la zona di M1: quartieri e stato.
+//! non importano Bevy rendering. `campaign` unisce le zone nel ciclo di M2.
 
+pub mod campaign;
+pub mod dialogue;
+pub mod economy;
+pub mod encounters;
+pub mod factions;
 pub mod render;
+pub mod ui;
 pub mod world;
 
 /// Titolo della finestra principale.

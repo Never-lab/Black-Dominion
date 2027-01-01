@@ -3,7 +3,7 @@
 use bevy::input::InputPlugin;
 use bevy::prelude::*;
 
-use black_dominion::render::{MapPlugin, MapTile};
+use black_dominion::render::{MapPlugin, MapSource, MapTile};
 
 #[test]
 fn map_scene_builds_without_panic() {
@@ -24,4 +24,18 @@ fn map_scene_builds_without_panic() {
         .iter(world)
         .count();
     assert_eq!(cameras, 1);
+}
+
+#[test]
+fn m2_city_scene_covers_six_districts() {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, InputPlugin, MapPlugin))
+        .insert_resource(MapSource("assets/data/m2/city.ron".into()));
+    app.update();
+
+    let world = app.world_mut();
+    let mut query = world.query::<&MapTile>();
+    let districts: Vec<usize> = query.iter(world).map(|t| t.district).collect();
+    assert_eq!(districts.len(), 36 * 20);
+    assert_eq!(districts.iter().max(), Some(&5));
 }

@@ -4,7 +4,7 @@
 //! Colori placeholder per tipo di quartiere; nessun asset grafico (docs/asset-register.md).
 
 use bevy::prelude::*;
-use std::path::Path;
+use std::path::PathBuf;
 
 use crate::world::{contains_tile, load_districts, District, DistrictKind, TilePos};
 
@@ -18,9 +18,30 @@ pub const DISTRICTS_FILE: &str = "assets/data/districts.ron";
 #[derive(Resource, Default, Debug, Clone, Copy)]
 pub struct MapHalfExtent(pub Vec2);
 
-/// Marcatore per i tile della mappa.
+/// City file drawn on the map; defaults to the 20 districts of M1.
+#[derive(Resource, Debug, Clone)]
+pub struct MapSource(pub PathBuf);
+
+impl Default for MapSource {
+    fn default() -> Self {
+        Self(PathBuf::from(DISTRICTS_FILE))
+    }
+}
+
+/// A map tile: which district it belongs to and whether it sits on the district border.
 #[derive(Component)]
-pub struct MapTile;
+pub struct MapTile {
+    pub district: usize,
+    pub border: bool,
+}
+
+/// Tile under a world position, the inverse of [`tile_center_world`].
+pub fn world_to_tile(pos: Vec2, map_half: Vec2) -> TilePos {
+    (
+        ((pos.x + map_half.x) / TILE_PX).floor() as i32,
+        ((map_half.y - pos.y) / TILE_PX).floor() as i32,
+    )
+}
 
 /// Colore placeholder di un tile. `border` scurisce il bordo tra quartieri.
 pub fn tile_color(kind: DistrictKind, border: bool) -> Color {
@@ -73,8 +94,12 @@ pub fn tile_center_world(tile: TilePos, size: TilePos) -> Vec2 {
     Vec2::new(x, y)
 }
 
-pub(crate) fn spawn_map(mut commands: Commands, mut half: ResMut<MapHalfExtent>) {
-    let districts = match load_districts(Path::new(DISTRICTS_FILE)) {
+pub(crate) fn spawn_map(
+    mut commands: Commands,
+    mut half: ResMut<MapHalfExtent>,
+    source: Res<MapSource>,
+) {
+    let districts = match load_districts(&source.0) {
         Ok(d) => d,
         Err(e) => {
             error!("mappa non caricata: {e}");
@@ -96,7 +121,10 @@ pub(crate) fn spawn_map(mut commands: Commands, mut half: ResMut<MapHalfExtent>)
             commands.spawn((
                 Sprite::from_color(tile_color(kind, border), Vec2::splat(TILE_PX)),
                 Transform::from_translation(pos),
-                MapTile,
+                MapTile {
+                    district: di,
+                    border,
+                },
             ));
         }
     }
@@ -113,6 +141,15 @@ mod tests {
             kind: DistrictKind::Centro,
             polygon: vec![(x, y), (x + 2, y), (x + 2, y + 2), (x, y + 2)],
             entry: (x, y),
+        }
+    }
+
+    #[test]
+    fn world_to_tile_inverts_tile_center() {
+        let size = (36, 20);
+        let half = Vec2::new(size.0 as f32, size.1 as f32) * TILE_PX / 2.0;
+        for tile in [(0, 0), (35, 19), (12, 10)] {
+            assert_eq!(world_to_tile(tile_center_world(tile, size), half), tile);
         }
     }
 

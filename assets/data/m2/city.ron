@@ -1,0 +1,9 @@
+// PLACEHOLDER city for the M2 vertical slice: 6 districts, fictional names, 3x2 grid of 12x10 tiles.
+[
+    (id: "molo_vecchio", name: "Molo Vecchio", kind: porto, polygon: [(0, 0), (12, 0), (12, 10), (0, 10)], entry: (6, 5)),
+    (id: "piazza_lanterne", name: "Piazza Lanterne", kind: centro, polygon: [(12, 0), (24, 0), (24, 10), (12, 10)], entry: (18, 5)),
+    (id: "corte_ferri", name: "Corte dei Ferri", kind: centro, polygon: [(24, 0), (36, 0), (36, 10), (24, 10)], entry: (30, 5)),
+    (id: "sottoponte", name: "Sottoponte", kind: periferia, polygon: [(0, 10), (12, 10), (12, 20), (0, 20)], entry: (6, 15)),
+    (id: "rione_basso", name: "Rione Basso", kind: periferia, polygon: [(12, 10), (24, 10), (24, 20), (12, 20)], entry: (18, 15)),
+    (id: "porta_scura", name: "Porta Scura", kind: porto, polygon: [(24, 10), (36, 10), (36, 20), (24, 20)], entry: (30, 15)),
+]
