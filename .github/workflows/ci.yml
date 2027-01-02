@@ -30,6 +30,8 @@ on:
       - "AGENTS.md"
       - ".github/workflows/ci.yml"
   workflow_dispatch:
+  # Chiamato da release.yml: stessi gate e stessa build per il commit taggato.
+  workflow_call:
 
 permissions:
   contents: read

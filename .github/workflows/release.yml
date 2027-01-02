@@ -1,0 +1,63 @@
+name: Release
+
+# Pubblica una release GitHub quando si pusha un tag v* (es. v0.1.0).
+# I gate sono quelli di ci.yml, richiamati come workflow riusabile sul commit
+# taggato: la release parte solo se fmt, clippy, test e la build sono verdi.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Unico job con scrittura sulla release.
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download executable from CI
+        uses: actions/download-artifact@v7
+        with:
+          name: black-dominion-windows-x64
+          path: dist
+
+      - name: Prepare assets and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          exe="black-dominion-${TAG}-windows-x64.exe"
+          mv dist/black-dominion.exe "$exe"
+          sha256sum "$exe" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Check release notes exist
+        shell: bash
+        run: |
+          notes="docs/release-notes/${TAG}.md"
+          if [ ! -f "$notes" ]; then
+            echo "::error::Missing $notes: crea le note di rilascio prima del tag."
+            exit 1
+          fi
+
+      - name: Create GitHub release
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" \
+            --title "Black Dominion ${TAG}" \
+            --notes-file "docs/release-notes/${TAG}.md" \
+            "black-dominion-${TAG}-windows-x64.exe" \
+            SHA256SUMS.txt
