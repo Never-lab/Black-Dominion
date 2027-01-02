@@ -1,0 +1,32 @@
+// Nora Ferrante, boss of the Confraternita del Faro (cautious). Boss data and dialogue; balance in encounter.ron.
+(
+    boss: (id: "ferrante", name: "Nora Ferrante", gang: "faro", strength: 6, loyalty: 60, bribe_cost: 240),
+    dialogue: (
+        start: (hostile: "ostile", neutral: "neutrale", respectful: "rispettoso"),
+        nodes: [
+            (id: "ostile", speaker: "Nora Ferrante", text: "Il Faro non accende lumi per gente come te. Dimmi perché non dovrei chiamare i miei.", choices: [
+                (text: "Chiamali. Non mi fanno paura.", next: Some("minaccia"), relation: -10),
+                (text: "Ho sbagliato quartiere. Parliamone.", next: Some("conto"), relation: 10),
+            ]),
+            (id: "neutrale", speaker: "Nora Ferrante", text: "Ti conosco di vista. Il Faro guarda il mare e aspetta che le barche arrivino. Cosa porti?", choices: [
+                (text: "Una proposta sul porto.", next: Some("conto"), relation: 10),
+                (text: "Il porto è mio, e lo prendo.", next: Some("minaccia"), relation: -10),
+            ]),
+            (id: "rispettoso", speaker: "Nora Ferrante", text: "Si sente in giro che hai fatto un buon lavoro nel Molo. Siediti, il caffè è buono.", choices: [
+                (text: "Grazie. Parliamo di confini.", next: Some("conto"), relation: 5),
+                (text: "Non ho tempo per il caffè.", next: Some("minaccia"), relation: -20),
+            ]),
+            (id: "conto", speaker: "Nora Ferrante", text: "Il Faro vive di confini e di pazienza. Dammi una garanzia che la rispetti.", choices: [
+                (text: "Ti do la mia parola.", next: Some("fine"), relation: 10),
+                (text: "La garanzia è la mia forza.", next: Some("minaccia"), relation: -10),
+            ]),
+            (id: "minaccia", speaker: "Nora Ferrante", text: "Fai bene a parlarne a bassa voce. Le parole costano poco, i fatti molto di più.", choices: [
+                (text: "Allora passiamo ai fatti.", next: Some("fine"), relation: -10),
+                (text: "Scusa, ricominciamo.", next: Some("conto"), relation: 5),
+            ]),
+            (id: "fine", speaker: "Nora Ferrante", text: "Va bene. Tra poco vedremo se il Faro ti tiene in conto.", choices: [
+                (text: "Lo vedremo.", next: None, relation: 0),
+            ]),
+        ],
+    ),
+)

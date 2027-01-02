@@ -1,0 +1,18 @@
+// M5 balance of the boss encounters. Tune here, no recompile needed (docs/05-game-design.md §7).
+// Validated by encounters::Rules::parse. Chances are percent (0-100).
+(
+    // Active actions the player gets before the boss keeps the district.
+    max_turns: 3,
+    // Respect lost by every failed active action: the boss answers back.
+    failed_respect: 2,
+    // Intimida: costs respect. Works only when respect is above the boss strength, then rolls the chance.
+    intimidate: (cost: 2, chance: 70),
+    // Corrompi: pays the boss price (bribe_cost in the boss file, half when respectful). Works only
+    // when the boss loyalty is low, then rolls the chance.
+    bribe: (chance: 85),
+    // Combatti: the chance is `chance` plus `per_man` for each man above the boss strength (5-95).
+    // A won fight costs win_loss_pct of the boss strength in men; a lost one costs lose_loss_pct of the men.
+    fight: (chance: 50, per_man: 8, win_loss_pct: 33, lose_loss_pct: 50),
+    // Ritirata: always available, costs respect.
+    retreat: (cost: 3),
+)

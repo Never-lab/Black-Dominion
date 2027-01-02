@@ -83,7 +83,7 @@ impl Dialogue {
     }
 
     /// Rejects duplicate ids, missing targets, unreachable nodes and nodes that cannot end.
-    fn validate(&self) -> Result<(), String> {
+    pub fn validate(&self) -> Result<(), String> {
         let mut ids = HashSet::new();
         for n in &self.nodes {
             if !ids.insert(n.id.as_str()) {
@@ -142,13 +142,19 @@ impl Dialogue {
 mod tests {
     use super::*;
 
-    const BOSS: &str = include_str!("../../assets/data/m2/boss_dialogue.ron");
+    const BOSSES: [&str; 2] = [
+        include_str!("../../assets/data/m5/vanni.ron"),
+        include_str!("../../assets/data/m5/ferrante.ron"),
+    ];
 
     #[test]
-    fn boss_dialogue_parses_and_has_three_distinct_entries() {
-        let d = Dialogue::parse(BOSS).unwrap();
-        let entries: HashSet<_> = d.starts().into_iter().collect();
-        assert_eq!(entries.len(), 3);
+    fn every_boss_dialogue_parses_with_three_distinct_entries() {
+        for src in BOSSES {
+            // Parsing a boss file also validates the graph: no dead branches.
+            let d = crate::encounters::BossFile::parse(src).unwrap().dialogue;
+            let entries: HashSet<_> = d.starts().into_iter().collect();
+            assert_eq!(entries.len(), 3);
+        }
     }
 
     #[test]

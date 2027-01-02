@@ -1,0 +1,32 @@
+// Corrado Vanni, boss of the Lupi del Ponte (aggressive). Boss data and dialogue; balance in encounter.ron.
+(
+    boss: (id: "vanni", name: "Corrado Vanni", gang: "lupi", strength: 7, loyalty: 40, bribe_cost: 200),
+    dialogue: (
+        start: (hostile: "ostile", neutral: "neutrale", respectful: "rispettoso"),
+        nodes: [
+            (id: "ostile", speaker: "Corrado Vanni", text: "Hai messo i piedi nel mio rione dopo tutto quello che hai combinato. Dammi un motivo per non spezzarteli.", choices: [
+                (text: "Il rione cambia padrone. Abituati.", next: Some("minaccia"), relation: -10),
+                (text: "Sono qui per parlare, non per sparare.", next: Some("affari"), relation: 10),
+            ]),
+            (id: "neutrale", speaker: "Corrado Vanni", text: "Una faccia nuova. Il ponte è mio, le strade intorno pure. Che cosa vuoi?", choices: [
+                (text: "Una parte della torta. Puoi dividerla o perderla.", next: Some("minaccia"), relation: -10),
+                (text: "Fare affari. Il porto basta per tutti e due.", next: Some("affari"), relation: 10),
+            ]),
+            (id: "rispettoso", speaker: "Corrado Vanni", text: "Ti ho sentito nominare, e bene. Siediti: nel mio rione un ospite si ascolta.", choices: [
+                (text: "Lasciami il rione e resti un amico.", next: Some("affari"), relation: 5),
+                (text: "Le buone maniere non mi servono.", next: Some("minaccia"), relation: -20),
+            ]),
+            (id: "affari", speaker: "Corrado Vanni", text: "Gli affari si fanno con chi sa stare al suo posto. Convincimi, e magari il rione lo discutiamo.", choices: [
+                (text: "Ho rispetto per chi c'era prima di me.", next: Some("finale"), relation: 10),
+                (text: "Convincerti non è compito mio.", next: Some("finale"), relation: -10),
+            ]),
+            (id: "minaccia", speaker: "Corrado Vanni", text: "Lo sai quanti sono venuti qui a parlare così? Chiedilo al fiume.", choices: [
+                (text: "Allora conta i miei uomini.", next: Some("finale"), relation: -10),
+                (text: "Ho esagerato. Ricominciamo.", next: Some("affari"), relation: 5),
+            ]),
+            (id: "finale", speaker: "Corrado Vanni", text: "Basta parole. Adesso si vede di che pasta sei fatto.", choices: [
+                (text: "Vediamo.", next: None, relation: 0),
+            ]),
+        ],
+    ),
+)

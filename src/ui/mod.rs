@@ -11,8 +11,9 @@ use bevy_egui::input::EguiWantsInput;
 use bevy_egui::{egui, EguiContexts, EguiPlugin, EguiPrimaryContextPass};
 
 use crate::campaign::{Campaign, Refusal, Status, DATA_DIR};
+use crate::dialogue::Attitude;
 use crate::economy::BusinessKind;
-use crate::encounters::Action;
+use crate::encounters::{self, Action, Boss, Forces, Pose};
 use crate::render::map::world_to_tile;
 use crate::render::{MapHalfExtent, MapSource, MapTile};
 use crate::world::{contains_tile, Controller};
@@ -20,6 +21,8 @@ use crate::world::{contains_tile, Controller};
 const START_ZOOM: f32 = 0.8;
 const LOG_LINES: usize = 6;
 const TYPE_CHARS_PER_S: f32 = 45.0;
+const HIT_POSE_SECS: f32 = 0.6;
+const SPRITE_SIZE: f32 = 128.0;
 
 /// How long the current dialogue line has been on screen.
 #[derive(Resource, Default)]
@@ -34,6 +37,15 @@ fn typed(text: &str, elapsed: f32) -> &str {
     text.char_indices()
         .nth(shown)
         .map_or(text, |(end, _)| &text[..end])
+}
+
+/// Animation state of the boss sprite (PLACEHOLDER frames drawn by code).
+#[derive(Resource, Default)]
+struct BossScene {
+    clock: f32,
+    hit_left: f32,
+    /// Boss just beaten, shown in the defeat pose until the player closes the window.
+    defeated: Option<Boss>,
 }
 
 /// The running campaign plus what the HUD needs to remember.
@@ -55,6 +67,7 @@ enum Command {
     Challenge(usize),
     Choose(usize),
     Act(Action),
+    CloseDefeat,
     EndWeek,
     Restart,
 }
@@ -65,6 +78,7 @@ impl Plugin for GameUiPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(EguiPlugin::default())
             .init_resource::<Typewriter>()
+            .init_resource::<BossScene>()
             .insert_resource(MapSource(Path::new(DATA_DIR).join("city.ron")))
             .add_systems(Startup, start_game)
             .add_systems(PostStartup, zoom_in)
@@ -182,6 +196,7 @@ fn draw_hud(
     game: Option<ResMut<Game>>,
     time: Res<Time>,
     mut typewriter: ResMut<Typewriter>,
+    mut scene: ResMut<BossScene>,
 ) -> Result {
     let Some(mut game) = game else { return Ok(()) };
     let ctx = contexts.ctx_mut()?;
@@ -196,16 +211,26 @@ fn draw_hud(
     } else {
         typewriter.elapsed += time.delta_secs();
     }
+    scene.clock += time.delta_secs();
+    scene.hit_left = (scene.hit_left - time.delta_secs()).max(0.0);
     if game.campaign.encounter.is_some() {
-        dialogue_window(ctx, &game.campaign, &mut typewriter.elapsed, &mut command);
+        dialogue_window(
+            ctx,
+            &game.campaign,
+            &scene,
+            &mut typewriter.elapsed,
+            &mut command,
+        );
+    } else if let Some(boss) = scene.defeated.as_ref() {
+        defeat_window(ctx, boss, &scene, &mut command);
     }
     if let Some(command) = command {
-        apply(&mut game, command);
+        apply(&mut game, &mut scene, command);
     }
     Ok(())
 }
 
-fn apply(game: &mut Game, command: Command) {
+fn apply(game: &mut Game, scene: &mut BossScene, command: Command) {
     let c = &mut game.campaign;
     let result: Result<(), Refusal> = match command {
         Command::Select(site) => {
@@ -216,11 +241,30 @@ fn apply(game: &mut Game, command: Command) {
         Command::Reinforce(site) => c.reinforce(site),
         Command::Recruit => c.recruit(),
         Command::Attack(site) => c.attack(site),
-        Command::Challenge(site) => c.challenge_boss(site),
+        Command::Challenge(site) => {
+            scene.defeated = None;
+            scene.hit_left = 0.0;
+            c.challenge_boss(site)
+        }
         Command::Choose(index) => c.choose(index),
-        Command::Act(action) => c.act(action),
+        Command::Act(action) => {
+            let boss = c.opponent().cloned();
+            let result = c.act(action);
+            if result.is_ok() && action != Action::Retreat {
+                scene.hit_left = HIT_POSE_SECS;
+                let beaten =
+                    boss.filter(|b| c.foes.iter().any(|f| f.boss.id == b.id && f.defeated));
+                scene.defeated = beaten;
+            }
+            result
+        }
+        Command::CloseDefeat => {
+            scene.defeated = None;
+            Ok(())
+        }
         Command::EndWeek => c.end_week(),
         Command::Restart => {
+            *scene = BossScene::default();
             if let Some(fresh) = load_game() {
                 *game = fresh;
             }
@@ -301,9 +345,9 @@ fn district_window(ctx: &egui::Context, game: &Game, command: &mut Option<Comman
                 ui.label(format!("Business: {}", def.name));
             }
             match &site.state.controller {
-                Controller::Gang(id) => {
-                    if *id == c.boss.gang && !c.boss_defeated {
-                        if ui.button(format!("Affronta {}", c.boss.name)).clicked() {
+                Controller::Gang(_) => {
+                    if let Some(boss) = c.guardian(i) {
+                        if ui.button(format!("Affronta {}", boss.name)).clicked() {
                             *command = Some(Command::Challenge(i));
                         }
                     } else if ui.button("Assalta").clicked() {
@@ -347,27 +391,97 @@ fn log_window(ctx: &egui::Context, game: &Game) {
         });
 }
 
+/// PLACEHOLDER colour of a boss, until an ArtCraft asset exists.
+fn boss_colour(boss: &Boss) -> egui::Color32 {
+    swatch(&Controller::Gang(boss.gang.clone()))
+}
+
+/// PLACEHOLDER sprite: 4 idle frames (bobbing figure), hit (flash, knocked back), defeat (lying).
+fn boss_sprite(ui: &mut egui::Ui, boss: &Boss, pose: Pose) {
+    let (rect, _) =
+        ui.allocate_exact_size(egui::vec2(SPRITE_SIZE, SPRITE_SIZE), egui::Sense::hover());
+    let painter = ui.painter();
+    painter.rect_filled(rect, 6.0, egui::Color32::from_gray(28));
+    let floor = rect.bottom() - 10.0;
+    let cx = rect.center().x;
+    let colour = boss_colour(boss);
+    let (body, head) = match pose {
+        Pose::Idle(frame) => {
+            let bob = [0.0, 3.0, 5.0, 3.0][frame % encounters::IDLE_FRAMES];
+            let body = egui::Rect::from_min_max(
+                egui::pos2(cx - 24.0, floor - 62.0 + bob),
+                egui::pos2(cx + 24.0, floor),
+            );
+            (body, egui::pos2(cx, floor - 80.0 + bob))
+        }
+        Pose::Hit => {
+            let body = egui::Rect::from_min_max(
+                egui::pos2(cx - 10.0, floor - 58.0),
+                egui::pos2(cx + 38.0, floor),
+            );
+            (body, egui::pos2(cx + 24.0, floor - 74.0))
+        }
+        Pose::Defeat => {
+            let body = egui::Rect::from_min_max(
+                egui::pos2(cx - 38.0, floor - 24.0),
+                egui::pos2(cx + 26.0, floor),
+            );
+            (body, egui::pos2(cx + 40.0, floor - 12.0))
+        }
+    };
+    let fill = match pose {
+        Pose::Idle(_) => colour,
+        Pose::Hit => egui::Color32::WHITE,
+        Pose::Defeat => egui::Color32::from_gray(110),
+    };
+    painter.rect_filled(body, 6.0, fill);
+    painter.circle_filled(head, 16.0, fill);
+}
+
+/// Portrait in the dialogue box (PLACEHOLDER: the initial on the gang colour).
+fn portrait(ui: &mut egui::Ui, boss: &Boss) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(64.0, 64.0), egui::Sense::hover());
+    ui.painter().rect_filled(rect, 4.0, boss_colour(boss));
+    ui.painter().text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        boss.name.chars().next().unwrap_or('?'),
+        egui::FontId::proportional(36.0),
+        egui::Color32::WHITE,
+    );
+}
+
 fn dialogue_window(
     ctx: &egui::Context,
     c: &Campaign,
+    scene: &BossScene,
     elapsed: &mut f32,
     command: &mut Option<Command>,
 ) {
+    let Some(boss) = c.opponent() else { return };
     egui::Window::new("Scontro")
         .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -24.0])
         .resizable(false)
         .collapsible(false)
         .show(ctx, |ui| {
             ui.set_width(520.0);
+            ui.vertical_centered(|ui| {
+                boss_sprite(
+                    ui,
+                    boss,
+                    encounters::pose(false, scene.hit_left > 0.0, scene.clock),
+                );
+            });
             ui.horizontal(|ui| {
-                // PLACEHOLDER portrait: a flat square until an ArtCraft asset exists.
-                let (rect, _) =
-                    ui.allocate_exact_size(egui::vec2(64.0, 64.0), egui::Sense::hover());
-                ui.painter()
-                    .rect_filled(rect, 4.0, egui::Color32::from_rgb(160, 55, 55));
+                portrait(ui, boss);
                 ui.vertical(|ui| {
-                    ui.strong(&c.boss.name);
-                    ui.small("ritratto PLACEHOLDER");
+                    ui.strong(&boss.name);
+                    let mood = match c.attitude() {
+                        Attitude::Hostile => "ostile",
+                        Attitude::Neutral => "neutrale",
+                        Attitude::Respectful => "rispettoso",
+                    };
+                    ui.small(format!("atteggiamento: {mood} · grafica PLACEHOLDER"));
                 });
             });
             if let Some(node) = c.current_node() {
@@ -387,27 +501,90 @@ fn dialogue_window(
                     }
                 }
             } else {
-                ui.label("Come la risolvi?");
-                let price = c.boss.price(c.attitude());
-                for (label, action) in [
-                    (
-                        format!("Intimidisci (rispetto > {})", c.boss.strength),
-                        Action::Intimidate,
-                    ),
-                    (format!("Corrompi ({price} €)"), Action::Bribe),
-                    (
-                        format!("Combatti (servono {} uomini)", c.boss.strength),
-                        Action::Fight,
-                    ),
-                ] {
-                    if ui.button(label).clicked() {
-                        *command = Some(Command::Act(action));
-                    }
-                }
+                action_buttons(ui, c, boss, command);
             }
-            if ui.button("Ritirata (costa rispetto)").clicked() {
+            if ui
+                .button(format!(
+                    "Ritirata (costa {} rispetto)",
+                    c.encounter_rules.retreat.cost
+                ))
+                .clicked()
+            {
                 *command = Some(Command::Act(Action::Retreat));
             }
+        });
+}
+
+/// The three active actions with their cost and their current chance.
+fn action_buttons(ui: &mut egui::Ui, c: &Campaign, boss: &Boss, command: &mut Option<Command>) {
+    let rules = &c.encounter_rules;
+    let forces = Forces {
+        respect: c.respect,
+        cash: c.cash,
+        men: c.men,
+    };
+    if let Some(e) = &c.encounter {
+        ui.label(format!(
+            "Come la risolvi? Turno {} di {}.",
+            e.battle.turn, e.battle.max_turns
+        ));
+        if e.battle.last.is_some_and(|t| !t.success) {
+            ui.label("Il boss non cede.");
+        }
+    }
+    let odds = |a| encounters::chance(a, forces, boss, rules);
+    for (label, action) in [
+        (
+            format!(
+                "Intimida (costa {} rispetto, serve rispetto > {}) · {}%",
+                rules.intimidate.cost,
+                boss.strength,
+                odds(Action::Intimidate)
+            ),
+            Action::Intimidate,
+        ),
+        (
+            format!(
+                "Corrompi ({} €) · {}%",
+                boss.price(c.attitude()),
+                odds(Action::Bribe)
+            ),
+            Action::Bribe,
+        ),
+        (
+            format!(
+                "Combatti ({} uomini contro forza {}) · {}%",
+                forces.men,
+                boss.strength,
+                odds(Action::Fight)
+            ),
+            Action::Fight,
+        ),
+    ] {
+        if ui.button(label).clicked() {
+            *command = Some(Command::Act(action));
+        }
+    }
+}
+
+fn defeat_window(
+    ctx: &egui::Context,
+    boss: &Boss,
+    scene: &BossScene,
+    command: &mut Option<Command>,
+) {
+    egui::Window::new("Boss sconfitto")
+        .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -24.0])
+        .resizable(false)
+        .collapsible(false)
+        .show(ctx, |ui| {
+            ui.vertical_centered(|ui| {
+                boss_sprite(ui, boss, encounters::pose(true, false, scene.clock));
+                ui.label(format!("{} cede.", boss.name));
+                if ui.button("Continua").clicked() {
+                    *command = Some(Command::CloseDefeat);
+                }
+            });
         });
 }
 

@@ -12,20 +12,22 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 use crate::campaign::{Campaign, Encounter};
-use crate::dialogue::Dialogue;
 use crate::economy::{BusinessKind, Rng};
+use crate::encounters::Battle;
 use crate::factions::Gang;
 use crate::world::{Controller, DistrictState};
 
 /// Format version written by this build.
-pub const CURRENT_VERSION: u32 = 1;
+pub const CURRENT_VERSION: u32 = 2;
 
 /// Default save file, relative to the working directory (`saves/` is in `.gitignore`).
 pub const DEFAULT_SAVE_PATH: &str = "saves/campaign.ron";
 
-/// The campaign state in the current format. Version 1 is also the current layout: when the
-/// layout changes, freeze a copy of this struct as the version 1 reader and convert it in
-/// [`migrate_v1`].
+/// The only boss that existed in version 1 saves.
+const V1_BOSS: &str = "vanni";
+
+/// The campaign state in the current format. When the layout changes, freeze a copy of this
+/// struct as the reader of the old version and convert it, as [`migrate_v1`] does.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CampaignSave {
     pub version: u32,
@@ -35,7 +37,8 @@ pub struct CampaignSave {
     pub respect: u32,
     pub heat: u32,
     pub men: u32,
-    pub boss_defeated: bool,
+    /// Ids of the bosses already beaten.
+    pub defeated_bosses: Vec<String>,
     /// State of the random generator, so a loaded game rolls the same weeks.
     pub rng: u64,
     pub sites: Vec<SiteSave>,
@@ -59,6 +62,31 @@ pub struct SiteSave {
 pub struct EncounterSave {
     pub district: String,
     pub node: Option<String>,
+    /// Turn of the fight, from 1.
+    pub turn: u32,
+}
+
+/// Frozen version 1 layout: one boss and an encounter without turns.
+#[derive(Deserialize)]
+struct SaveV1 {
+    week: u32,
+    cash: u32,
+    dirty: u32,
+    respect: u32,
+    heat: u32,
+    men: u32,
+    boss_defeated: bool,
+    rng: u64,
+    sites: Vec<SiteSave>,
+    gangs: Vec<Gang>,
+    encounter: Option<EncounterV1>,
+    log: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct EncounterV1 {
+    district: String,
+    node: Option<String>,
 }
 
 #[derive(Debug)]
@@ -126,7 +154,12 @@ pub fn capture(c: &Campaign) -> CampaignSave {
         respect: c.respect,
         heat: c.heat,
         men: c.men,
-        boss_defeated: c.boss_defeated,
+        defeated_bosses: c
+            .foes
+            .iter()
+            .filter(|f| f.defeated)
+            .map(|f| f.boss.id.clone())
+            .collect(),
         rng: c.rng.state(),
         sites: c
             .sites
@@ -143,6 +176,7 @@ pub fn capture(c: &Campaign) -> CampaignSave {
         encounter: c.encounter.as_ref().map(|e| EncounterSave {
             district: c.sites[e.site].district.id.clone(),
             node: e.node.clone(),
+            turn: e.battle.turn,
         }),
         log: c.log.clone(),
     }
@@ -164,6 +198,7 @@ pub fn decode(text: &str) -> Result<CampaignSave, SaveError> {
     let header: Header = ron::from_str(text).map_err(corrupt)?;
     match header.version {
         1 => Ok(migrate_v1(ron::from_str(text).map_err(corrupt)?)),
+        2 => ron::from_str(text).map_err(corrupt),
         v if v > CURRENT_VERSION => Err(SaveError::NewerVersion {
             found: v,
             supported: CURRENT_VERSION,
@@ -172,9 +207,32 @@ pub fn decode(text: &str) -> Result<CampaignSave, SaveError> {
     }
 }
 
-/// Version 1 to current: identity, because version 1 is the current layout.
-fn migrate_v1(save: CampaignSave) -> CampaignSave {
-    save
+/// Version 1 to current: the single boss flag becomes the list of beaten bosses, and a
+/// running encounter restarts from its first turn.
+fn migrate_v1(old: SaveV1) -> CampaignSave {
+    CampaignSave {
+        version: CURRENT_VERSION,
+        week: old.week,
+        cash: old.cash,
+        dirty: old.dirty,
+        respect: old.respect,
+        heat: old.heat,
+        men: old.men,
+        defeated_bosses: if old.boss_defeated {
+            vec![V1_BOSS.to_string()]
+        } else {
+            Vec::new()
+        },
+        rng: old.rng,
+        sites: old.sites,
+        gangs: old.gangs,
+        encounter: old.encounter.map(|e| EncounterSave {
+            district: e.district,
+            node: e.node,
+            turn: 1,
+        }),
+        log: old.log,
+    }
 }
 
 /// Rebuilds a campaign from save text and the game data in `data_dir`.
@@ -213,6 +271,12 @@ fn restore(save: CampaignSave, data_dir: &Path) -> Result<Campaign, SaveError> {
         };
         c.sites[i].business = saved.business;
     }
+    for id in &save.defeated_bosses {
+        let Some(foe) = c.foes.iter_mut().find(|f| &f.boss.id == id) else {
+            return invalid(format!("boss sconosciuto: {id}"));
+        };
+        foe.defeated = true;
+    }
     if let Some(e) = save.encounter {
         let Some(site) = c.sites.iter().position(|s| s.district.id == e.district) else {
             return invalid(format!(
@@ -220,16 +284,34 @@ fn restore(save: CampaignSave, data_dir: &Path) -> Result<Campaign, SaveError> {
                 e.district
             ));
         };
+        let foe = match &c.sites[site].state.controller {
+            Controller::Gang(gang) => c.foe_of(gang).filter(|&f| !c.foes[f].defeated),
+            _ => None,
+        };
+        let Some(foe) = foe else {
+            return invalid(format!("nessun boss da affrontare in {}", e.district));
+        };
         if let Some(node) = &e.node {
-            let path = data_dir.join("boss_dialogue.ron");
-            let src = std::fs::read_to_string(&path)
-                .map_err(|err| SaveError::Data(format!("{}: {err}", path.display())))?;
-            let dialogue = Dialogue::parse(&src).map_err(SaveError::Data)?;
-            if dialogue.node(node).is_none() {
+            if c.foes[foe].dialogue.node(node).is_none() {
                 return invalid(format!("nodo di dialogo sconosciuto: {node}"));
             }
         }
-        c.encounter = Some(Encounter { site, node: e.node });
+        let mut battle = Battle::new(&c.encounter_rules);
+        if e.turn == 0 || e.turn > battle.max_turns {
+            return invalid(format!("turno dello scontro fuori limite: {}", e.turn));
+        }
+        if e.node.is_none() {
+            battle
+                .finish_talk()
+                .map_err(|_| SaveError::Invalid("scontro incoerente".into()))?;
+        }
+        battle.turn = e.turn;
+        c.encounter = Some(Encounter {
+            site,
+            foe,
+            node: e.node,
+            battle,
+        });
     }
     c.gangs = save.gangs;
     c.week = save.week;
@@ -238,7 +320,6 @@ fn restore(save: CampaignSave, data_dir: &Path) -> Result<Campaign, SaveError> {
     c.respect = save.respect;
     c.heat = save.heat;
     c.men = save.men;
-    c.boss_defeated = save.boss_defeated;
     c.rng = Rng::from_state(save.rng);
     c.log = save.log;
     Ok(c)

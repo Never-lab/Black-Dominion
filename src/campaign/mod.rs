@@ -8,7 +8,7 @@ use serde::Deserialize;
 
 use crate::dialogue::{Attitude, Dialogue, Node};
 use crate::economy::{self, BusinessDef, BusinessKind, Funds, HeatRules, Rng};
-use crate::encounters::{self, Action, Boss, Forces};
+use crate::encounters::{self, Action, Battle, Boss, BossFile, Ctx, Forces, Outcome, Stage};
 use crate::factions::{self, FactionRules, Gang, Reaction};
 use crate::world::{
     adjacency, parse_districts, transfer_control, ControlChange, Controller, District,
@@ -17,6 +17,10 @@ use crate::world::{
 
 /// Folder of the M2 data, relative to the working directory (run from the repo root).
 pub const DATA_DIR: &str = "assets/data/m2";
+
+/// Encounter rules and one file per boss, next to the M2 data folder.
+const BOSS_DIR: &str = "../m5";
+const BOSS_FILES: [&str; 2] = ["vanni.ron", "ferrante.ron"];
 
 const RESPECT_PER_BUSINESS: u32 = 2;
 const RESPECT_PER_CONQUEST: u32 = 5;
@@ -50,7 +54,6 @@ struct Scenario {
     heat: HeatRules,
     businesses: Vec<BusinessDef>,
     gangs: Vec<Gang>,
-    boss: Boss,
     districts: Vec<DistrictSetup>,
 }
 
@@ -61,12 +64,23 @@ pub struct Site {
     pub business: Option<BusinessKind>,
 }
 
-/// A running boss encounter: first the conversation, then one action.
+/// A running boss encounter: first the conversation, then one action per turn.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Encounter {
     pub site: usize,
+    /// Index into `Campaign::foes`.
+    pub foe: usize,
     /// Current dialogue node; `None` once the talking is over.
     pub node: Option<String>,
+    pub battle: Battle,
+}
+
+/// A boss in the city, with the dialogue of the encounter.
+#[derive(Debug, Clone)]
+pub struct Foe {
+    pub boss: Boss,
+    pub defeated: bool,
+    pub(crate) dialogue: Dialogue,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -121,13 +135,12 @@ pub struct Campaign {
     pub sites: Vec<Site>,
     neighbours: Vec<Vec<usize>>,
     pub gangs: Vec<Gang>,
-    pub boss: Boss,
-    pub boss_defeated: bool,
+    pub foes: Vec<Foe>,
+    pub encounter_rules: encounters::Rules,
     pub businesses: Vec<BusinessDef>,
     pub rules: Rules,
     pub heat_rules: HeatRules,
     pub(crate) rng: Rng,
-    dialogue: Dialogue,
     pub faction_rules: FactionRules,
     pub week: u32,
     /// Clean money.
@@ -143,15 +156,20 @@ pub struct Campaign {
 }
 
 impl Campaign {
-    /// Loads city, scenario and dialogue from `dir`.
+    /// Loads city and scenario from `dir`, and the boss data from its `m5` sibling.
     pub fn load(dir: &Path) -> Result<Self, String> {
         let read = |name: &str| {
             std::fs::read_to_string(dir.join(name)).map_err(|e| format!("cannot read {name}: {e}"))
         };
+        let bosses = BOSS_FILES
+            .iter()
+            .map(|f| read(&format!("{BOSS_DIR}/{f}")))
+            .collect::<Result<Vec<_>, _>>()?;
         Self::from_ron(
             &read("city.ron")?,
             &read("scenario.ron")?,
-            &read("boss_dialogue.ron")?,
+            &bosses.iter().map(String::as_str).collect::<Vec<_>>(),
+            &read(&format!("{BOSS_DIR}/encounter.ron"))?,
             &read("factions.ron")?,
         )
     }
@@ -159,7 +177,8 @@ impl Campaign {
     pub fn from_ron(
         city: &str,
         scenario: &str,
-        dialogue: &str,
+        boss_files: &[&str],
+        encounter_rules_src: &str,
         faction_rules_src: &str,
     ) -> Result<Self, String> {
         let faction_rules = factions::parse_rules(faction_rules_src)?;
@@ -169,8 +188,21 @@ impl Campaign {
         if s.districts.len() != districts.len() {
             return Err("scenario and city list different districts".into());
         }
-        if !s.gangs.iter().any(|g| g.id == s.boss.gang) {
-            return Err(format!("boss gang not found: {}", s.boss.gang));
+        let mut foes: Vec<Foe> = Vec::new();
+        for src in boss_files {
+            let file = BossFile::parse(src)?;
+            let gang = &file.boss.gang;
+            if !s.gangs.iter().any(|g| &g.id == gang) {
+                return Err(format!("boss gang not found: {gang}"));
+            }
+            if foes.iter().any(|f| &f.boss.gang == gang) {
+                return Err(format!("two bosses for one gang: {gang}"));
+            }
+            foes.push(Foe {
+                boss: file.boss,
+                defeated: false,
+                dialogue: file.dialogue,
+            });
         }
         let neighbours = adjacency(&districts);
         let mut sites = Vec::new();
@@ -199,13 +231,12 @@ impl Campaign {
             sites,
             neighbours,
             gangs: s.gangs,
-            boss: s.boss,
-            boss_defeated: false,
+            foes,
+            encounter_rules: encounters::Rules::parse(encounter_rules_src)?,
             businesses: s.businesses,
             rules: s.rules,
             heat_rules: s.heat,
             rng: Rng::new(s.seed),
-            dialogue: Dialogue::parse(dialogue)?,
             faction_rules,
             week: 1,
             cash: s.player.cash,
@@ -247,8 +278,34 @@ impl Campaign {
         mine(site) || self.neighbours[site].iter().any(|&n| mine(n))
     }
 
+    fn attitude_of(&self, foe: usize) -> Attitude {
+        let gang = &self.foes[foe].boss.gang;
+        Attitude::from_relation(self.gang(gang).map_or(0, |g| g.relation))
+    }
+
+    /// Attitude of the boss of the running encounter, neutral outside one.
     pub fn attitude(&self) -> Attitude {
-        Attitude::from_relation(self.gang(&self.boss.gang).map_or(0, |g| g.relation))
+        self.encounter
+            .as_ref()
+            .map_or(Attitude::Neutral, |e| self.attitude_of(e.foe))
+    }
+
+    pub(crate) fn foe_of(&self, gang: &str) -> Option<usize> {
+        self.foes.iter().position(|f| f.boss.gang == gang)
+    }
+
+    /// The undefeated boss who protects `site`, if any.
+    pub fn guardian(&self, site: usize) -> Option<&Boss> {
+        let Controller::Gang(id) = &self.sites.get(site)?.state.controller else {
+            return None;
+        };
+        let foe = &self.foes[self.foe_of(id)?];
+        (!foe.defeated).then_some(&foe.boss)
+    }
+
+    /// Boss of the running encounter.
+    pub fn opponent(&self) -> Option<&Boss> {
+        Some(&self.foes[self.encounter.as_ref()?.foe].boss)
     }
 
     fn ready(&self) -> Result<(), Refusal> {
@@ -388,7 +445,7 @@ impl Campaign {
     pub fn attack(&mut self, site: usize) -> Result<(), Refusal> {
         self.ready()?;
         let id = self.enemy(site)?;
-        if id == self.boss.gang && !self.boss_defeated {
+        if self.guardian(site).is_some() {
             return Err(Refusal::BossGuarded);
         }
         if self.men == 0 {
@@ -413,24 +470,29 @@ impl Campaign {
         Ok(())
     }
 
-    /// Starts the boss encounter on one of the boss gang's districts.
+    /// Starts the encounter with the boss who guards `site`.
     pub fn challenge_boss(&mut self, site: usize) -> Result<(), Refusal> {
         self.ready()?;
-        if self.boss_defeated || self.enemy(site)? != self.boss.gang {
-            return Err(Refusal::NotBossTurf);
-        }
-        let node = self.dialogue.entry(self.attitude()).to_string();
+        let gang = self.enemy(site)?;
+        let foe = self
+            .foe_of(&gang)
+            .filter(|&f| !self.foes[f].defeated)
+            .ok_or(Refusal::NotBossTurf)?;
+        let dialogue = &self.foes[foe].dialogue;
+        let node = dialogue.entry(self.attitude_of(foe)).to_string();
         self.encounter = Some(Encounter {
             site,
+            foe,
             node: Some(node),
+            battle: Battle::new(&self.encounter_rules),
         });
         Ok(())
     }
 
     /// Dialogue node the player is answering, if the conversation is still going.
     pub fn current_node(&self) -> Option<&Node> {
-        let id = self.encounter.as_ref()?.node.as_deref()?;
-        self.dialogue.node(id)
+        let e = self.encounter.as_ref()?;
+        self.foes[e.foe].dialogue.node(e.node.as_deref()?)
     }
 
     /// Answers the current node; the answer moves the relationship with the boss gang.
@@ -442,47 +504,75 @@ impl Campaign {
             .get(index)
             .ok_or(Refusal::BadChoice)?
             .clone();
-        if let Some(g) = self.gangs.iter_mut().find(|g| g.id == self.boss.gang) {
+        let gang = self.opponent().ok_or(Refusal::NoEncounter)?.gang.clone();
+        if let Some(g) = self.gangs.iter_mut().find(|g| g.id == gang) {
             g.change_relation(choice.relation);
         }
         if let Some(e) = self.encounter.as_mut() {
             e.node = choice.next;
+            if e.node.is_none() && e.battle.stage == Stage::Talking {
+                e.battle.finish_talk().map_err(|_| Refusal::NoEncounter)?;
+            }
         }
         Ok(())
     }
 
-    /// Resolves the encounter. Retreat works at any moment, the rest only after the talk.
+    /// Plays one turn. Retreat works at any moment, the rest only after the talk.
     pub fn act(&mut self, action: Action) -> Result<(), Refusal> {
-        let encounter = self.encounter.as_ref().ok_or(Refusal::NoEncounter)?;
+        let mut encounter = self.encounter.clone().ok_or(Refusal::NoEncounter)?;
         if action != Action::Retreat && encounter.node.is_some() {
             return Err(Refusal::StillTalking);
         }
         let site = encounter.site;
-        if action == Action::Bribe && self.cash < self.boss.price(self.attitude()) {
-            return Err(Refusal::NoCash);
-        }
-        let forces = Forces {
-            respect: self.respect,
-            cash: self.cash,
-            men: self.men,
-        };
-        let r = encounters::resolve(action, forces, &self.boss, self.attitude());
-        self.cash = self.cash.saturating_sub(r.cash_spent);
-        self.men = self.men.saturating_sub(r.men_lost);
-        self.respect = self.respect.saturating_sub(r.respect_lost);
-        self.encounter = None;
+        let foe = encounter.foe;
+        let attitude = self.attitude_of(foe);
+        let roll = self.rng.below(100) as u32;
+        let turn = encounter
+            .battle
+            .act(
+                action,
+                Ctx {
+                    forces: Forces {
+                        respect: self.respect,
+                        cash: self.cash,
+                        men: self.men,
+                    },
+                    boss: &self.foes[foe].boss,
+                    attitude,
+                    rules: &self.encounter_rules,
+                    roll,
+                },
+            )
+            .map_err(|e| match (e, action) {
+                (encounters::EncounterError::CannotAfford, Action::Bribe) => Refusal::NoCash,
+                (encounters::EncounterError::CannotAfford, Action::Fight) => Refusal::NoMen,
+                (encounters::EncounterError::CannotAfford, _) => Refusal::NoRespect,
+                (encounters::EncounterError::WrongStage, _) => Refusal::NoEncounter,
+            })?;
+        self.cash = self.cash.saturating_sub(turn.effects.cash_spent);
+        self.men = self.men.saturating_sub(turn.effects.men_lost);
+        self.respect = self.respect.saturating_sub(turn.effects.respect_lost);
 
         let place = self.sites[site].district.name.clone();
-        let boss = self.boss.name.clone();
-        if r.won {
-            self.boss_defeated = true;
-            self.take(site, Controller::Player);
-            self.respect += RESPECT_PER_CONQUEST;
-            self.log.push(format!("{boss} cede: {place} ora è tuo."));
-        } else if action == Action::Retreat {
-            self.log.push(format!("Ti ritiri da {place}."));
-        } else {
-            self.log.push(format!("{boss} tiene {place}."));
+        let boss = self.foes[foe].boss.name.clone();
+        let Some(outcome) = encounter.battle.outcome() else {
+            self.log.push(format!(
+                "{boss} non cede: turno {} di {}.",
+                encounter.battle.turn, encounter.battle.max_turns
+            ));
+            self.encounter = Some(encounter);
+            return Ok(());
+        };
+        self.encounter = None;
+        match outcome {
+            Outcome::Defeated => {
+                self.foes[foe].defeated = true;
+                self.take(site, Controller::Player);
+                self.respect += RESPECT_PER_CONQUEST;
+                self.log.push(format!("{boss} cede: {place} ora è tuo."));
+            }
+            Outcome::Held => self.log.push(format!("{boss} tiene {place}.")),
+            Outcome::Retreated => self.log.push(format!("Ti ritiri da {place}.")),
         }
         Ok(())
     }
@@ -561,7 +651,9 @@ mod tests {
 
     const CITY: &str = include_str!("../../assets/data/m2/city.ron");
     const SCENARIO: &str = include_str!("../../assets/data/m2/scenario.ron");
-    const DIALOGUE: &str = include_str!("../../assets/data/m2/boss_dialogue.ron");
+    const VANNI: &str = include_str!("../../assets/data/m5/vanni.ron");
+    const FERRANTE: &str = include_str!("../../assets/data/m5/ferrante.ron");
+    const ENCOUNTER: &str = include_str!("../../assets/data/m5/encounter.ron");
     const FACTIONS: &str = include_str!("../../assets/data/m2/factions.ron");
 
     // Indices follow the order in city.ron.
@@ -572,7 +664,7 @@ mod tests {
     const PORTA: usize = 5;
 
     fn new() -> Campaign {
-        Campaign::from_ron(CITY, SCENARIO, DIALOGUE, FACTIONS).unwrap()
+        Campaign::from_ron(CITY, SCENARIO, &[VANNI, FERRANTE], ENCOUNTER, FACTIONS).unwrap()
     }
 
     /// Police raids are random: money tests switch them off.
@@ -586,6 +678,13 @@ mod tests {
         while c.current_node().is_some() {
             c.choose(0).unwrap();
         }
+    }
+
+    #[test]
+    fn the_game_data_loads_from_disk_with_both_bosses() {
+        // The same relative paths the game uses, from the repo root.
+        let c = Campaign::load(std::path::Path::new(DATA_DIR)).unwrap();
+        assert_eq!(c.foes.len(), 2);
     }
 
     #[test]
@@ -609,10 +708,61 @@ mod tests {
         c.challenge_boss(RIONE).unwrap();
         assert_eq!(c.act(Action::Fight), Err(Refusal::StillTalking));
         talk_through(&mut c);
+        // Best odds (95%), fixed seed: this test is about the loop (the odds live in encounters).
+        c.encounter_rules.fight.per_man = 100;
+        c.men = 8;
         c.act(Action::Fight).unwrap();
-        assert!(c.boss_defeated);
+        assert!(c.foes[0].defeated);
         assert_eq!(c.sites[RIONE].state.controller, Controller::Player);
-        assert_eq!(c.men, 5);
+        assert_eq!(c.men, 6);
+        assert!(c.encounter.is_none());
+    }
+
+    #[test]
+    fn a_failed_turn_keeps_the_encounter_open_until_the_boss_holds() {
+        let mut c = new();
+        c.challenge_boss(RIONE).unwrap();
+        talk_through(&mut c);
+        // Respect stays below the boss strength: Intimida always fails.
+        c.respect = 30;
+        c.foes[0].boss.strength = 40;
+        for turn in 2..=c.encounter_rules.max_turns {
+            c.act(Action::Intimidate).unwrap();
+            assert_eq!(c.encounter.as_ref().unwrap().battle.turn, turn);
+        }
+        c.act(Action::Intimidate).unwrap();
+        assert!(c.encounter.is_none());
+        assert!(!c.foes[0].defeated);
+        assert_eq!(
+            c.sites[RIONE].state.controller,
+            Controller::Gang("lupi".into())
+        );
+        let spent = (c.encounter_rules.intimidate.cost + c.encounter_rules.failed_respect)
+            * c.encounter_rules.max_turns;
+        assert_eq!(c.respect, 30 - spent);
+    }
+
+    #[test]
+    fn a_refused_action_costs_nothing_and_keeps_the_turn() {
+        let mut c = new();
+        c.challenge_boss(RIONE).unwrap();
+        talk_through(&mut c);
+        c.cash = 10;
+        assert_eq!(c.act(Action::Bribe), Err(Refusal::NoCash));
+        assert_eq!(c.cash, 10);
+        assert_eq!(c.encounter.as_ref().unwrap().battle.turn, 1);
+    }
+
+    #[test]
+    fn each_gang_has_its_own_boss_and_dialogue() {
+        let mut c = new();
+        assert_eq!(c.guardian(PIAZZA).unwrap().id, "ferrante");
+        assert_eq!(c.guardian(RIONE).unwrap().id, "vanni");
+        assert_eq!(c.guardian(SOTTOPONTE), None);
+        c.sites[MOLO].state.controller = Controller::Player;
+        assert_eq!(c.attack(PIAZZA), Err(Refusal::BossGuarded));
+        c.challenge_boss(PIAZZA).unwrap();
+        assert_eq!(c.current_node().unwrap().speaker, "Nora Ferrante");
     }
 
     #[test]
@@ -715,7 +865,7 @@ mod tests {
     #[test]
     fn assault_needs_more_men_than_the_defense() {
         let mut c = new();
-        c.boss_defeated = true;
+        c.foes[0].defeated = true;
         c.attack(RIONE).unwrap();
         assert_eq!(c.sites[RIONE].state.controller, Controller::Player);
         assert_eq!(c.men, 7 - 2);

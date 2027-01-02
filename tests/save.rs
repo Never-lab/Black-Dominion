@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use black_dominion::campaign::{Campaign, DATA_DIR};
 use black_dominion::economy::BusinessKind;
+use black_dominion::encounters::{Action, Stage};
 use black_dominion::save::{
     capture, decode, decode_campaign, encode, load_from, save_to, SaveError, CURRENT_VERSION,
     DEFAULT_SAVE_PATH,
@@ -11,6 +12,7 @@ use black_dominion::save::{
 use black_dominion::world::Controller;
 
 const V1: &str = include_str!("fixtures/save_v1.ron");
+const V2: &str = include_str!("fixtures/save_v2.ron");
 
 // Indices follow the order in assets/data/m2/city.ron.
 const MOLO: usize = 0;
@@ -49,7 +51,7 @@ fn save_round_trip_of_a_full_state_is_identical() {
     assert_eq!(encode(&loaded).unwrap(), encode(&original).unwrap());
     assert!(std::fs::read_to_string(&path)
         .unwrap()
-        .contains("version: 1,"));
+        .contains("version: 2,"));
 }
 
 #[test]
@@ -109,16 +111,16 @@ fn save_version_1_fixture_loads_and_migrates() {
 #[test]
 fn save_newer_version_is_a_clear_error() {
     // A newer layout may have any fields: the version alone must decide.
-    let err = decode("(version: 2, something_new: true)").unwrap_err();
+    let err = decode("(version: 3, something_new: true)").unwrap_err();
     assert!(matches!(
         err,
         SaveError::NewerVersion {
-            found: 2,
+            found: 3,
             supported: CURRENT_VERSION
         }
     ));
     let msg = err.to_string();
-    assert!(msg.contains("più recente") && msg.contains("versione 2"));
+    assert!(msg.contains("più recente") && msg.contains("versione 3"));
 }
 
 #[test]
@@ -166,4 +168,46 @@ fn save_that_does_not_match_the_game_data_is_rejected() {
         let err = decode_campaign(&text, &data_dir()).unwrap_err();
         assert!(matches!(err, SaveError::Invalid(_)), "{from}: {err:?}");
     }
+}
+
+#[test]
+fn save_version_1_with_a_beaten_boss_migrates_to_the_list() {
+    let text = V1
+        .replace("boss_defeated: false", "boss_defeated: true")
+        .replace(
+            "Some((district: \"rione_basso\", node: Some(\"affari\")))",
+            "None",
+        );
+    assert_eq!(decode(&text).unwrap().defeated_bosses, ["vanni"]);
+    let c = decode_campaign(&text, &data_dir()).unwrap();
+    assert_eq!(c.guardian(RIONE), None);
+}
+
+#[test]
+fn save_version_2_fixture_keeps_beaten_bosses_and_the_turn() {
+    let c = decode_campaign(V2, &data_dir()).unwrap();
+    let e = c.encounter.as_ref().unwrap();
+    assert_eq!((e.battle.turn, e.battle.stage), (2, Stage::Acting));
+    assert_eq!(c.opponent().unwrap().id, "vanni");
+    assert!(c.foes.iter().any(|f| f.boss.id == "ferrante" && f.defeated));
+    assert_eq!(capture(&c), decode(V2).unwrap());
+}
+
+#[test]
+fn save_keeps_the_turn_of_a_running_fight() {
+    let mut original = played();
+    original.challenge_boss(RIONE).unwrap();
+    while original.current_node().is_some() {
+        original.choose(0).unwrap();
+    }
+    // A boss out of reach: the first attempt fails and the fight goes on.
+    original.foes[0].boss.strength = 1000;
+    original.respect = 30;
+    original.act(Action::Intimidate).unwrap();
+    let loaded = decode_campaign(&encode(&original).unwrap(), &data_dir()).unwrap();
+    let (a, b) = (loaded.encounter.unwrap(), original.encounter.unwrap());
+    assert_eq!(
+        (a.battle.turn, a.battle.stage),
+        (b.battle.turn, b.battle.stage)
+    );
 }

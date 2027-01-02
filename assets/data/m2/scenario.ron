@@ -26,7 +26,7 @@
         (id: "faro", name: "Confraternita del Faro", personality: cautious, strength: 6),
         (id: "lupi", name: "Lupi del Ponte", personality: aggressive, strength: 7),
     ],
-    boss: (id: "vanni", name: "Corrado Vanni", gang: "lupi", strength: 7, loyalty: 40, bribe_cost: 200),
+    // Bosses and their dialogues live in ../m5/.
     districts: [
         (id: "molo_vecchio", controller: Nobody, value: 80, defense: 1),
         (id: "piazza_lanterne", controller: Gang("faro"), value: 110, defense: 4),
