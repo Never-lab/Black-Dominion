@@ -16,6 +16,7 @@ use crate::economy::BusinessKind;
 use crate::encounters::{self, Action, Boss, Forces, Pose};
 use crate::render::map::world_to_tile;
 use crate::render::{MapHalfExtent, MapSource, MapTile};
+use crate::save::{load_from, save_to, DEFAULT_SAVE_PATH};
 use crate::world::{contains_tile, Controller};
 
 const START_ZOOM: f32 = 0.8;
@@ -82,7 +83,7 @@ impl Plugin for GameUiPlugin {
             .insert_resource(MapSource(Path::new(DATA_DIR).join("city.ron")))
             .add_systems(Startup, start_game)
             .add_systems(PostStartup, zoom_in)
-            .add_systems(Update, (pick_district, tint_map).chain())
+            .add_systems(Update, (save_keys, pick_district, tint_map).chain())
             .add_systems(EguiPrimaryContextPass, draw_hud);
     }
 }
@@ -119,6 +120,45 @@ fn zoom_in(mut camera: Query<&mut Projection, With<Camera2d>>) {
     for mut projection in &mut camera {
         if let Projection::Orthographic(ortho) = projection.as_mut() {
             ortho.scale = START_ZOOM;
+        }
+    }
+}
+
+/// F5 saves the campaign, F9 loads it back.
+fn save_keys(
+    game: Option<ResMut<Game>>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut typewriter: ResMut<Typewriter>,
+    mut scene: ResMut<BossScene>,
+) {
+    let Some(mut game) = game else { return };
+    let path = Path::new(DEFAULT_SAVE_PATH);
+    if keys.just_pressed(KeyCode::F5) {
+        quick_save(&mut game, path);
+    } else if keys.just_pressed(KeyCode::F9) && quick_load(&mut game, path) {
+        *typewriter = Typewriter::default();
+        *scene = BossScene::default();
+    }
+}
+
+fn quick_save(game: &mut Game, path: &Path) {
+    game.notice = match save_to(&game.campaign, path) {
+        Ok(()) => "Partita salvata.".into(),
+        Err(e) => e.to_string(),
+    };
+}
+
+/// On failure the running game is left as it is and the reason is shown.
+fn quick_load(game: &mut Game, path: &Path) -> bool {
+    match load_from(path, Path::new(DATA_DIR)) {
+        Ok(campaign) => {
+            game.campaign = campaign;
+            game.notice = "Partita caricata.".into();
+            true
+        }
+        Err(e) => {
+            game.notice = e.to_string();
+            false
         }
     }
 }
@@ -290,6 +330,7 @@ fn status_window(ctx: &egui::Context, game: &Game, command: &mut Option<Command>
                 let colour = swatch(&Controller::Gang(gang.id.clone()));
                 ui.colored_label(colour, format!("{}: {}", gang.name, gang.relation));
             }
+            ui.small("F5 salva · F9 carica");
             ui.separator();
             if ui.button("Chiudi la settimana").clicked() {
                 *command = Some(Command::EndWeek);
@@ -598,5 +639,34 @@ mod tests {
         assert_eq!(typed(text, 0.0), "");
         assert_eq!(typed(text, 5.5 / TYPE_CHARS_PER_S), "Città");
         assert_eq!(typed(text, f32::MAX), text);
+    }
+
+    fn save_file(name: &str) -> std::path::PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("target/test-saves")
+            .join(name)
+    }
+
+    #[test]
+    fn save_and_load_keys_restore_the_saved_game() {
+        let path = save_file("ui_quick_save.ron");
+        let mut game = load_game().unwrap();
+        game.campaign.cash = 777;
+        quick_save(&mut game, &path);
+        assert_eq!(game.notice, "Partita salvata.");
+
+        game.campaign.cash = 1;
+        assert!(quick_load(&mut game, &path));
+        assert_eq!(game.campaign.cash, 777);
+        assert_eq!(game.notice, "Partita caricata.");
+    }
+
+    #[test]
+    fn save_load_failure_keeps_the_running_game() {
+        let mut game = load_game().unwrap();
+        game.campaign.cash = 5;
+        assert!(!quick_load(&mut game, &save_file("ui_missing.ron")));
+        assert_eq!(game.campaign.cash, 5);
+        assert!(!game.notice.is_empty());
     }
 }
