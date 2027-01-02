@@ -47,7 +47,7 @@ Differenze chiave rispetto ai concorrenti:
 - Pixel art dettagliata (non 4-bit) con scontri JRPG leggibili.
 - Gestione business come sistema centrale, non accessorio.
 - Gang rivali che reagiscono e si espandono (non mappa statica).
-- Nessuna monetizzazione aggressiva: prezzo unico su Steam/itch.
+- Nessuna monetizzazione: gioco open source distribuito dal repo GitHub, senza vendita.
 
 ## 6. Cose da verificare (non ho potuto farlo da qui)
 

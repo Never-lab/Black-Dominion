@@ -20,4 +20,4 @@ Gioco 2D pixel art, visuale dall'alto. Gestisci un'organizzazione criminale: par
 
 ## Nome
 
-**Black Dominion** (nome di lavoro; verificare disponibilità su Steam, itch.io e GitHub prima della pubblicazione).
+**Black Dominion** (nome di lavoro). Gioco open source, distribuito dal repo GitHub: download dell'eseguibile dalle release, segnalazione bug e contributi. Nessuna pubblicazione commerciale.

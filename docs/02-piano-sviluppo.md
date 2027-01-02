@@ -87,8 +87,8 @@ Contenuto minimo, ciclo completo:
 - **Done when:** Nicholas conferma la UI su risoluzione 1280x720 e 1920x1080.
 
 ### M8 · Build e distribuzione · M
-- Build Windows in release; artefatto su GitHub Actions; pagina itch.io.
-- Valutazione Steam (quota 100 $) solo dopo la pagina itch.io e un feedback reale.
+- Build Windows in release; artefatto su GitHub Actions; release GitHub con eseguibile scaricabile.
+- Gioco open source distribuito solo tramite il repo GitHub (download, bug report, contributi). Nessuna pubblicazione a pagamento, nessun Steam, nessun itch.io.
 - **Done when:** build scaricabile e installabile su una macchina pulita, verificata da Nicholas.
 
 ### M9 · Release candidate · S
@@ -116,7 +116,7 @@ Contenuto minimo, ciclo completo:
 ## 6. Decisioni aperte (non bloccano M0)
 
 - Tempo settimanale disponibile (cambia la durata delle milestone).
-- Gioco solo personale o con release pubblica (cambia il peso di M7–M8).
+- Licenza open source del gioco: da scegliere con Nicholas prima di M8 (nel repo non c'è ancora un file LICENSE). Nessuna distribuzione commerciale prevista.
 - Chi disegna gli sprite: Nicholas, un artista esterno o solo AI sotto controllo ArtCraft.
 
 ## 7. Definizione di "fatto"

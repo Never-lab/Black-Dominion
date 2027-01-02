@@ -12,7 +12,7 @@ Stato delle milestone. Aggiorna questa tabella quando cambia lo stato (AGENTS.md
 | M5 · Scontri JRPG | 2 boss, dialogue box, sprite animati | L | — |
 | M6 · Salvataggi e profondità | save versionato, 3 città, 6 boss | M | — |
 | M7 · Audio, UI, tutorial | audio, UI definitiva, tutorial | M | — |
-| M8 · Build e distribuzione | build Windows, itch.io | M | — |
+| M8 · Build e distribuzione | release GitHub open source (eseguibile scaricabile) | M | — |
 | M9 · Release candidate | bilanciamento, note di rilascio | S | — |
 
 Dettagli e criteri "Done when": `docs/02-piano-sviluppo.md` §3.
