@@ -9,6 +9,7 @@ pub mod economy;
 pub mod encounters;
 pub mod factions;
 pub mod render;
+pub mod save;
 pub mod ui;
 pub mod world;
 

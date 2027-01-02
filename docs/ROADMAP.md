@@ -10,7 +10,7 @@ Stato delle milestone. Aggiorna questa tabella quando cambia lo stato (AGENTS.md
 | M3 · Economia e heat | business, heat, riciclaggio | M | codice e test mirati in locale, issue #22–#25; bilanciamento in `assets/data/m2/scenario.ron` e sessione di 30 minuti aperti per Nicholas. Non dichiarata fatta |
 | M4 · Fazioni AI | personalità, espansione, guerre | L | codice e test mirati in locale (`cargo test factions`, `--test factions`, `campaign`), issue #26–#28; regole in `src/factions/`, numeri in `assets/data/m2/factions*.ron`; su branch `m4-fazioni-ai`, non pushato. Bilanciamento da rivedere a mano (due gang sciolte nella simulazione di 100 settimane). Non dichiarata fatta |
 | M5 · Scontri JRPG | 2 boss, dialogue box, sprite animati | L | — |
-| M6 · Salvataggi e profondità | save versionato, 3 città, 6 boss | M | — |
+| M6 · Salvataggi e profondità | save versionato, 3 città, 6 boss | M | salvataggio versionato (issue #33): zona `src/save/` e test in `tests/save.rs`, non ancora collegata alla UI; 3 città e 6 boss da fare. Verifica manuale aperta per Nicholas. Non dichiarata fatta |
 | M7 · Audio, UI, tutorial | audio, UI definitiva, tutorial | M | — |
 | M8 · Build e distribuzione | release GitHub open source (eseguibile scaricabile) | M | — |
 | M9 · Release candidate | bilanciamento, note di rilascio | S | — |

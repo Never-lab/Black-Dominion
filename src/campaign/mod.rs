@@ -126,7 +126,7 @@ pub struct Campaign {
     pub businesses: Vec<BusinessDef>,
     pub rules: Rules,
     pub heat_rules: HeatRules,
-    rng: Rng,
+    pub(crate) rng: Rng,
     dialogue: Dialogue,
     pub faction_rules: FactionRules,
     pub week: u32,

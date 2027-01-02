@@ -3,12 +3,12 @@
 //! Pure rules, no Bevy. Numbers live in `assets/data/m2/scenario.ron`.
 //! Rules: docs/05-game-design.md §2, §4 and §5.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// Highest value heat can reach (docs/05-game-design.md §5).
 pub const MAX_HEAT: u32 = 100;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum BusinessKind {
     Racket,
@@ -171,6 +171,16 @@ pub struct Rng(u64);
 impl Rng {
     pub fn new(seed: u64) -> Self {
         Rng(seed)
+    }
+
+    /// Current state, for saving.
+    pub fn state(&self) -> u64 {
+        self.0
+    }
+
+    /// Resumes a generator from [`Rng::state`].
+    pub fn from_state(state: u64) -> Self {
+        Rng(state)
     }
 
     pub fn next_u64(&mut self) -> u64 {

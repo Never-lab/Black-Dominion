@@ -1,0 +1,26 @@
+// Frozen version 1 save: do not regenerate. A new format gets a new fixture.
+(
+    version: 1,
+    week: 7,
+    cash: 412,
+    dirty: 35,
+    respect: 12,
+    heat: 27,
+    men: 3,
+    boss_defeated: false,
+    rng: 12345678901234567890,
+    sites: [
+        (district: "molo_vecchio", controller: Player, value: 80, defense: 2, business: Some(laundry)),
+        (district: "piazza_lanterne", controller: Gang("faro"), value: 110, defense: 5, business: None),
+        (district: "corte_ferri", controller: Nobody, value: 100, defense: 2, business: None),
+        (district: "sottoponte", controller: Player, value: 90, defense: 6, business: Some(racket)),
+        (district: "rione_basso", controller: Gang("lupi"), value: 120, defense: 5, business: None),
+        (district: "porta_scura", controller: Gang("lupi"), value: 130, defense: 6, business: None),
+    ],
+    gangs: [
+        (id: "faro", name: "Confraternita del Faro", personality: cautious, strength: 6, relation: -5, budget: 4),
+        (id: "lupi", name: "Lupi del Ponte", personality: aggressive, strength: 7, relation: -10, budget: 0),
+    ],
+    encounter: Some((district: "rione_basso", node: Some("affari"))),
+    log: ["Aperto: Lavanderia a Molo Vecchio."],
+)

@@ -2,10 +2,10 @@
 //!
 //! Funzioni pure: ogni cambio restituisce un nuovo stato, senza effetti collaterali.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// Chi controlla il quartiere. `Gang` porta l'id della gang (le gang arrivano in M2).
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub enum Controller {
     Nobody,
     Player,
