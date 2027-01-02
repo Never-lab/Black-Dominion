@@ -1,0 +1,40 @@
+// M4 balance values for the gangs. Tune here, no recompile needed (docs/05-game-design.md §6).
+// Validated by factions::parse_rules: one profile per personality, alliance_keep_above < alliance_form_at.
+(
+    // War needs strength of at least this percent of the target defense (150 = 1.5x).
+    war_ratio_pct: 150,
+    // Budget spent to declare a war.
+    war_cost: 12,
+    // Budget spent to take an unclaimed district.
+    expand_cost: 5,
+    // Budget every gang gets each week, plus income_per_district for each district held.
+    // Income per district is 0 on purpose: otherwise the biggest gang snowballs (see tests/factions.rs).
+    weekly_income: 2,
+    income_per_district: 0,
+    // Men recruited each week, the same for every gang, never above strength_cap.
+    recruits_per_week: 1,
+    strength_cap: 8,
+    // Cautious gangs expand only into unclaimed districts with at most this defense.
+    cautious_max_defense: 4,
+    // Diplomatic gangs propose an alliance at this relation or above...
+    alliance_form_at: 40,
+    // ...and the alliance breaks when the relation falls to this value or below.
+    alliance_keep_above: 15,
+    // Weekly relation change between allies: negative, so alliances are temporary.
+    ally_relation_change: -1,
+    // Weekly relation gain between bordering gangs when one of them is diplomatic.
+    border_trust: 2,
+    // Relation lost by both sides when a war is won.
+    war_relation_loss: 25,
+    profiles: [
+        // Cautious: keeps a large reserve, acts rarely, takes weak unclaimed land and fights back
+        // only against a gang whose relation with it is negative.
+        (personality: cautious, reserve: 4, income_bonus: 1, act_chance: 40),
+        // Aggressive: acts often, prefers wars, expands into unclaimed land only when no war is possible.
+        (personality: aggressive, reserve: 0, income_bonus: 0, act_chance: 70),
+        // Diplomatic: never starts wars, builds trust with neighbours and allies with them.
+        (personality: diplomatic, reserve: 2, income_bonus: 1, act_chance: 50),
+        // Opportunist: takes the weakest target it can afford, war or unclaimed alike.
+        (personality: opportunist, reserve: 1, income_bonus: 0, act_chance: 60),
+    ],
+)

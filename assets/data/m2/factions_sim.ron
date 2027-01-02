@@ -1,0 +1,23 @@
+// M4 simulation: 4 gangs on the 20 districts of assets/data/districts.ron (PLACEHOLDER names).
+// Used by tests/factions.rs (100 weeks, fixed seed). Rules: assets/data/m2/factions.ron.
+(
+    // Seed of every weekly roll: the same seed gives the same 100 weeks.
+    seed: 2027,
+    weeks: 100,
+    // Defense of an unclaimed or newly started district, by kind.
+    defense_porto: 3,
+    defense_centro: 4,
+    defense_periferia: 2,
+    gangs: [
+        (id: "faro", name: "Confraternita del Faro", personality: cautious, strength: 6),
+        (id: "lupi", name: "Lupi del Ponte", personality: aggressive, strength: 7),
+        (id: "colombi", name: "Colombi di Colle", personality: diplomatic, strength: 5),
+        (id: "sciacalli", name: "Sciacalli del Cantiere", personality: opportunist, strength: 5),
+    ],
+    starts: [
+        (gang: "faro", districts: ["banchina_nera", "scalo_salmastro", "case_rosse", "vicolo_dei_cento"]),
+        (gang: "lupi", districts: ["molo_cieco", "darsena_storta", "piazza_ombrosa", "quartiere_nebbia"]),
+        (gang: "colombi", districts: ["colle_spinoso", "corso_inchiostro", "largo_mezzanotte", "frazione_grigia"]),
+        (gang: "sciacalli", districts: ["vico_orologi", "zona_cantieri", "campo_ruggine", "poggio_ventoso"]),
+    ],
+)

@@ -9,7 +9,7 @@ use serde::Deserialize;
 use crate::dialogue::{Attitude, Dialogue, Node};
 use crate::economy::{self, BusinessDef, BusinessKind, Funds, HeatRules, Rng};
 use crate::encounters::{self, Action, Boss, Forces};
-use crate::factions::{self, Gang, Reaction};
+use crate::factions::{self, FactionRules, Gang, Reaction};
 use crate::world::{
     adjacency, parse_districts, transfer_control, ControlChange, Controller, District,
     DistrictState,
@@ -128,6 +128,7 @@ pub struct Campaign {
     pub heat_rules: HeatRules,
     rng: Rng,
     dialogue: Dialogue,
+    pub faction_rules: FactionRules,
     pub week: u32,
     /// Clean money.
     pub cash: u32,
@@ -151,10 +152,17 @@ impl Campaign {
             &read("city.ron")?,
             &read("scenario.ron")?,
             &read("boss_dialogue.ron")?,
+            &read("factions.ron")?,
         )
     }
 
-    pub fn from_ron(city: &str, scenario: &str, dialogue: &str) -> Result<Self, String> {
+    pub fn from_ron(
+        city: &str,
+        scenario: &str,
+        dialogue: &str,
+        faction_rules_src: &str,
+    ) -> Result<Self, String> {
+        let faction_rules = factions::parse_rules(faction_rules_src)?;
         let districts = parse_districts(city).map_err(|e| e.to_string())?;
         let s: Scenario =
             ron::from_str(scenario).map_err(|e| format!("scenario parse error: {e}"))?;
@@ -198,6 +206,7 @@ impl Campaign {
             heat_rules: s.heat,
             rng: Rng::new(s.seed),
             dialogue: Dialogue::parse(dialogue)?,
+            faction_rules,
             week: 1,
             cash: s.player.cash,
             dirty: 0,
@@ -310,7 +319,11 @@ impl Campaign {
             if next_to.is_empty() {
                 continue;
             }
-            let reaction = factions::react(&self.gangs[g], self.sites[site].state.defense);
+            let reaction = factions::react(
+                &self.gangs[g],
+                self.sites[site].state.defense,
+                &self.faction_rules,
+            );
             let gang = self.gangs[g].name.clone();
             let place = self.sites[site].district.name.clone();
             match reaction {
@@ -549,6 +562,7 @@ mod tests {
     const CITY: &str = include_str!("../../assets/data/m2/city.ron");
     const SCENARIO: &str = include_str!("../../assets/data/m2/scenario.ron");
     const DIALOGUE: &str = include_str!("../../assets/data/m2/boss_dialogue.ron");
+    const FACTIONS: &str = include_str!("../../assets/data/m2/factions.ron");
 
     // Indices follow the order in city.ron.
     const MOLO: usize = 0;
@@ -558,7 +572,7 @@ mod tests {
     const PORTA: usize = 5;
 
     fn new() -> Campaign {
-        Campaign::from_ron(CITY, SCENARIO, DIALOGUE).unwrap()
+        Campaign::from_ron(CITY, SCENARIO, DIALOGUE, FACTIONS).unwrap()
     }
 
     /// Police raids are random: money tests switch them off.

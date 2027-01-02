@@ -8,7 +8,7 @@ Stato delle milestone. Aggiorna questa tabella quando cambia lo stato (AGENTS.md
 | M1 · Mappa e quartieri | tile map, 20 quartieri, test world | M | codice e gate locali ok (fmt, clippy, test, deny, build --locked); issue #7–#12 implementate nel branch, non ancora chiuse su GitHub; verifica manuale #13 aperta per Nicholas (`docs/playtest/M1-verifica-manuale.md`). Non dichiarata fatta |
 | M2 · Vertical slice | 1 città, 2 gang, 1 boss, 3 business | L | issue #14–#20 chiuse (PR #49); CI su `main` verde; playtest #21 aperto per Nicholas (`docs/playtest/M2.md`). Non dichiarata fatta |
 | M3 · Economia e heat | business, heat, riciclaggio | M | codice e test mirati in locale, issue #22–#25; bilanciamento in `assets/data/m2/scenario.ron` e sessione di 30 minuti aperti per Nicholas. Non dichiarata fatta |
-| M4 · Fazioni AI | personalità, espansione, guerre | L | — |
+| M4 · Fazioni AI | personalità, espansione, guerre | L | codice e test mirati in locale (`cargo test factions`, `--test factions`, `campaign`), issue #26–#28; regole in `src/factions/`, numeri in `assets/data/m2/factions*.ron`; su branch `m4-fazioni-ai`, non pushato. Bilanciamento da rivedere a mano (due gang sciolte nella simulazione di 100 settimane). Non dichiarata fatta |
 | M5 · Scontri JRPG | 2 boss, dialogue box, sprite animati | L | — |
 | M6 · Salvataggi e profondità | save versionato, 3 città, 6 boss | M | — |
 | M7 · Audio, UI, tutorial | audio, UI definitiva, tutorial | M | — |
